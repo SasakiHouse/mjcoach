@@ -1,0 +1,6 @@
+# Mortal のボット（vendor\Mortal\mortal\mortal.py）が読む設定。
+# 環境変数 MORTAL_CFG でこのファイルを指す。
+# state_file は、ボットの作業フォルダ（vendor\Mortal\mortal）から見た相対パス。
+
+[control]
+state_file = '../../../models/mortal-582500/mortal_582500.pth'

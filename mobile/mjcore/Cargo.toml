@@ -1,0 +1,43 @@
+[package]
+name = "mjcore"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+description = "Mortal (libriichi) rules and bot logic without pyo3, for WebAssembly. See NOTICE.md."
+
+[lib]
+name = "mjcore"
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+# parallel (rayon) is off: wasm32-unknown-unknown has no threads
+boomphf = { version = "0.6", default-features = false }
+byteorder = "1"
+ndarray = { version = "0.16", default-features = false, features = ["std"] }
+serde_with = "3"
+flate2 = "1"
+derivative = "2"
+# runtime-rng (getrandom) is off: it does not build for wasm32-unknown-unknown. no-rng = fixed seeds.
+# AHashMap is only used as a lookup table / cache, so the hash seed does not change any result.
+ahash = { version = "0.8", default-features = false, features = ["std", "no-rng"] }
+tinyvec = { version = "1", features = ["alloc", "serde", "rustc_1_57"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+sha3 = "0.10"
+
+[features]
+# same as libriichi (off): reproduce nekobean's C++ single-player calculator
+sp_reproduce_cpp_ver = []
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+overflow-checks = false
+strip = true

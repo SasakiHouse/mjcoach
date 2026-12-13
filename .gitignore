@@ -1,0 +1,13 @@
+# things that are downloaded, built or personal (see CLAUDE.md for how to get them back)
+.venv/
+_cache/
+dist/
+logs/
+models/
+vendor/
+__pycache__/
+.pytest_cache/
+config/settings.json
+config/lan-cert/
+*.exe
+config/publish_words.txt

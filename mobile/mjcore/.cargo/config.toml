@@ -1,0 +1,5 @@
+# wasm の __stack_pointer（Rust の影のスタックの位置）を外に出す。
+# panic は wasm では trap になり、スタックの位置が戻らないまま残る。mjcore.js は呼ぶ前の値を覚えておき、
+# trap の後に書き戻す（これが無いと panic のたびにスタックが減り、いつか壊れる）。
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=--export=__stack_pointer"]
