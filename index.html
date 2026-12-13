@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>麻雀コーチ</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<!-- スマホ（横向き）用。html に phone の印が付いた時だけ効く。PC の画面は変えない -->
+<link rel="stylesheet" href="phone.css">
+<script src="phone.js"></script>
+<!-- スマホ単体版（scripts/build_mobile.py が足した）: ホーム画面に置いた時の名前・絵・全画面の指定 -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0a0f16">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="麻雀コーチ">
+<link rel="apple-touch-icon" href="icon-180.png">
+<!-- スマホ単体版（scripts/build_mobile.py が足した）: ここでは使えない設定（ローカル LLM）を隠す -->
+<style>.field:has(#set-llm) { display: none; }</style>
+</head>
+<body>
+<div id="app">
+  <main id="stage">
+    <!-- 斜めから見た卓（この中は立体） -->
+    <div id="scene">
+      <div id="plane">
+        <div id="felt"></div>
+        <div class="pseat" data-pos="0"><div class="river"></div><div class="oppline"></div></div>
+        <div class="pseat" data-pos="1"><div class="river"></div><div class="oppline"></div></div>
+        <div class="pseat" data-pos="2"><div class="river"></div><div class="oppline"></div></div>
+        <div class="pseat" data-pos="3"><div class="river"></div><div class="oppline"></div></div>
+        <div class="stick" data-pos="0"></div>
+        <div class="stick" data-pos="1"></div>
+        <div class="stick" data-pos="2"></div>
+        <div class="stick" data-pos="3"></div>
+        <div id="console" title="クリックで点差を表示">
+          <div class="cscore" data-pos="0"></div>
+          <div class="cscore" data-pos="1"></div>
+          <div class="cscore" data-pos="2"></div>
+          <div class="cscore" data-pos="3"></div>
+          <div class="turn" data-pos="0"></div>
+          <div class="turn" data-pos="1"></div>
+          <div class="turn" data-pos="2"></div>
+          <div class="turn" data-pos="3"></div>
+          <div id="console-mid">
+            <div id="round-name">—</div>
+            <div id="wall-left"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 平らに重ねる表示（自分の手・ボタン・演出） -->
+    <div id="hud">
+      <div id="info-box">
+        <div id="info-round">—</div>
+        <div id="info-sub"></div>
+        <div id="dora-label">ドラ表示</div>
+        <div id="dora-row"></div>
+      </div>
+      <div class="nameplate" data-pos="1"></div>
+      <div class="nameplate" data-pos="2"></div>
+      <div class="nameplate" data-pos="3"></div>
+
+      <div id="toggles">
+        <button data-auto="win" title="和了できる時に、自動で和了する">自動和了</button>
+        <button data-auto="nocall" title="チー・ポン・カンを聞かれた時に、自動で見送る（ロンは聞かれる）">鳴きなし</button>
+        <button data-auto="tsumogiri" title="この局のあいだ、自動でツモ切りする">ツモ切り</button>
+      </div>
+
+      <div id="waits-box" hidden></div>
+      <div id="actions"></div>
+      <div class="seat" data-pos="0" id="myseat"><div class="handrow"></div></div>
+
+      <div class="callfx" data-pos="0"></div>
+      <div class="callfx" data-pos="1"></div>
+      <div class="callfx" data-pos="2"></div>
+      <div class="callfx" data-pos="3"></div>
+      <!-- 和了の文字は、和了った人の席の前に出す（ダブロンなら 2 か所） -->
+      <div class="winseat" data-pos="0"><div class="rays"></div><div class="txt"></div></div>
+      <div class="winseat" data-pos="1"><div class="rays"></div><div class="txt"></div></div>
+      <div class="winseat" data-pos="2"><div class="rays"></div><div class="txt"></div></div>
+      <div class="winseat" data-pos="3"><div class="rays"></div><div class="txt"></div></div>
+      <div id="winfx" hidden><div id="winfx-rays"></div><div id="winfx-text"></div></div>
+      <div id="badfx"></div>
+
+      <div id="banner" hidden></div>
+      <div id="start-screen">
+        <img src="icon.png" alt="" id="start-icon">
+        <h1>麻雀コーチ</h1>
+        <p>自分 1 人 対 Mortal 3 体の半荘。打った手が Mortal の判断と大きくズレたら、その場で指摘します。</p>
+        <button id="btn-start" class="primary big">対局を始める</button>
+        <p id="start-note" class="muted"></p>
+      </div>
+      <div id="modal" hidden><div id="modal-box"></div></div>
+    </div>
+  </main>
+
+  <aside id="side">
+    <header>
+      <div id="title">麻雀コーチ <span id="conn" class="muted">接続中…</span></div>
+      <div class="row">
+        <button id="btn-new">新しい対局</button>
+        <button id="btn-stop">対局をやめる</button>
+      </div>
+      <nav id="tabs">
+        <button data-tab="coach" class="on">コーチ</button>
+        <button data-tab="games">牌譜</button>
+        <button data-tab="settings">設定</button>
+      </nav>
+    </header>
+
+    <section id="tab-coach" class="tab on">
+      <div id="hint-box" hidden></div>
+      <div id="review-box"><p class="muted">自分が打つと、ここに Mortal の評価が出ます。</p></div>
+      <h3 id="flag-title" hidden>この対局で指摘された手</h3>
+      <div id="flag-list"></div>
+    </section>
+
+    <section id="tab-games" class="tab">
+      <div id="games-list"><p class="muted">まだ牌譜がありません。</p></div>
+      <div id="viewer" hidden>
+        <div class="row">
+          <button id="v-back">← 一覧へ</button>
+          <select id="v-kyoku"></select>
+          <label><input type="checkbox" id="v-reveal"> 全員の手を見る</label>
+        </div>
+        <div class="row">
+          <button id="v-first">⏮</button>
+          <button id="v-prev">◀</button>
+          <span id="v-pos"></span>
+          <button id="v-next">▶</button>
+          <button id="v-last">⏭</button>
+        </div>
+        <div class="row">
+          <button id="v-prev-mine">◀ 前の自分の判断</button>
+          <button id="v-next-mine">次の自分の判断 ▶</button>
+        </div>
+        <div id="v-result"></div>
+        <div id="v-review"></div>
+        <h3>この局の自分の判断</h3>
+        <div id="v-list"></div>
+      </div>
+    </section>
+
+    <section id="tab-settings" class="tab">
+      <div class="field">
+        <div class="label">指摘の出し方</div>
+        <label><input type="radio" name="mode" value="instant"> その場で指摘する</label>
+        <label><input type="radio" name="mode" value="after"> 対局後にまとめて振り返る</label>
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="set-pause"> 悪手の指摘が出たら、OK を押すまで止める</label>
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="set-hint"> 打つ前にヒント（Mortal の推奨）を見せる</label>
+      </div>
+      <div class="field">
+        <div class="label">悪手とみなす評価値の差</div>
+        <input type="number" id="set-threshold" min="0.05" max="20" step="0.05">
+        <div class="muted small">自分の手と Mortal の推奨の評価値の差が、これ以上なら指摘します。小さくするほど細かく指摘します。</div>
+      </div>
+      <div class="field">
+        <div class="label">相手の打つ速さ</div>
+        <select id="set-speed">
+          <option value="1.6">ゆっくり</option>
+          <option value="1">標準</option>
+          <option value="0.5">速い</option>
+          <option value="0.15">とても速い</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="label">自分の席</div>
+        <select id="set-seat">
+          <option value="random">ランダム</option>
+          <option value="0">起家（東 1 局の親）</option>
+          <option value="1">東 1 局の南家</option>
+          <option value="2">東 1 局の西家</option>
+          <option value="3">東 1 局の北家</option>
+        </select>
+        <div class="muted small">次の対局から反映されます。</div>
+      </div>
+      <div class="field">
+        <div class="label">音と演出</div>
+        <label><input type="checkbox" id="set-sfx"> 効果音を鳴らす</label>
+        <label><input type="checkbox" id="set-fx"> 鳴き・リーチ・和了の演出を出す</label>
+      </div>
+      <div class="field">
+        <div class="label">河の見方</div>
+        <div class="muted small">暗い色の牌はツモ切り、明るい色の牌は手出しです。</div>
+      </div>
+      <div class="field">
+        <div class="label">理由の文をローカル LLM で自然な文にする（任意）</div>
+        <label><input type="checkbox" id="set-llm"> 使う</label>
+        <input type="text" id="set-llm-model" placeholder="モデル名">
+        <input type="text" id="set-llm-url" placeholder="http://127.0.0.1:11434">
+        <div id="llm-status" class="small"></div>
+        <div class="muted small">悪手の指摘に、自然な文の解説が付きます。LLM には計算済みの事実だけを渡し、牌の計算はさせません。渡していない数字や牌が文に入っていたら、その解説は出しません。</div>
+      </div>
+      <div class="field muted small">
+        ルール: 天鳳の段位戦ルール（四麻・東南戦・喰いタンあり・赤あり）。Mortal の卓エンジンと同じ進行です。
+      </div>
+    </section>
+  </aside>
+</div>
+<!-- スマホ単体版（scripts/build_mobile.py が足した）: サーバーではなく、ページの中のワーカーで動かす -->
+<script>window.MJ_LOCAL = true</script>
+<script src="mjoffline.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,219 @@
+/* スマホ（横向き）用の並び。html に phone の印が付いた時だけ効く（印は phone.js が付ける）。
+   PC の画面は 1 つも変えない（ここの決まりは全部 html.phone から始める）。
+
+   並び: 卓は画面の真ん中に全幅で置く／自分の手は下いっぱいに大きく／コーチの欄は右から出る引き出し／
+         右上に小さい評価のカード（押すと引き出しが開く）。
+
+   直す入口:
+     卓の大きさ・傾き・上下の位置     --zoom / --tilt / --pbot（大きさの上限は --S の式）
+     自分の手牌の幅                   --htw
+     引き出し（コーチの欄）の幅       #side の width
+     右上の小さいカードの幅           #mini-coach の width（広げると下家の副露にかかる。874px の画面で 158px まで）
+*/
+html.phone {
+  /* ノッチとホームの線の分の余白（横向きの iPhone は左右に約 59px、下に約 21px） */
+  /* 画面の幅と高さ。スマホの並びの中では 100vw / 100dvh を直接使わず、これを使う
+     （縦に持った時は画面ごと 90 度回すので、下の html.phone-portrait で入れ替える） */
+  --vw: 100vw; --vh: 100dvh;
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  /* 角に置く物（局とドラ・便利ボタン・右上のカード・鳴きのボタン）の左右の余白。ノッチのある機種でも端から 24px まで寄せる。
+     横向きの iPhone の島（Dynamic Island）は縦の真ん中（上から約 138〜264px）にしか無く、
+     画面の角の丸み（半径 約 55px）は、端から 24px 内側なら上下 10px で切れない */
+  --el: calc(min(var(--sal), 18px) + 6px);
+  --er: calc(min(var(--sar), 18px) + 6px);
+  --side-w: 0px;
+  /* 卓: 画面は横に長く縦が短いので、PC より大きくして（--zoom）深く傾け（--tilt）、自分の河が手牌のすぐ上に来る高さに置く（--pbot）。
+     2026-12-13: 最初は 1.26 / 49deg。利用者の「盤をもっといっぱいに使って」で 1.55 / 54deg にし、
+     奥が小さくなりすぎないよう遠近を弱め（--persp）、河の後ろの空きを詰めた（--rh）。
+     同じ日に、河の段をくっつけ（style.css の --rgap）、手牌の上の面をやめて手前の側面にしたので、もう一段大きくした。
+     874x402 での河の牌の幅: 自分 約 29.5px・対面 約 25.5px（PC の並びのままだと 約 16px）。
+     決め方: scripts\phone_shot.py が「相手 3 人に副露 4 つ・河 18 枚」を作って、卓の牌が角の表示や自分の手に被らないかを測る */
+  --zoom: 1.8;       /* 卓の大きさの上限 = 画面の高さ × これ。ふつうは下の --vfit の方が先に効く */
+  --tilt: 54deg;
+  --pbot: 0.735;     /* 卓の上下の位置: 自分の河の 3 段目が手牌のすぐ上に来るように置く。卓の上端から河の下端までを卓の大きさの何倍とみるか */
+  --persp: 1.9;      /* 遠近の強さ（小さいほど奥が小さくなる）。PC は 1.45 */
+  --rh: 0.18;        /* 河の後ろに空けておく奥行き（PC は 0.222）。段をくっつけたので 3 段＋厚みで 約 0.186 */
+  --vfit: 0.47;      /* 卓の大きさの上限（高さから）: 対面の副露から自分の河の 3 段目までの、画面での高さ ÷ 卓の大きさ。
+                        0.46 / --pbot 0.73 でも被らないが、余裕が前後 0.01 しか無い（_cache\tile-look\phone_tune.py で探した） */
+  --wfit: 2.9;       /* 卓の大きさの上限（幅から）: 右上のカードまでの幅 × これ。下の --S の 2 つ目 */
+  --sidepad: 0.155;   /* 左右の人の手と副露を奥へ寄せる量（手前の端に空ける長さ。卓の幅に対する割合） */
+  /* 卓の上の牌の厚み。スマホは卓を深く傾けているので（54 度）、同じ厚みに見せるには PC（.38em）より大きくする */
+  --tk1: .235em; --tk2: .5em;
+  --htw: min(40px, calc((var(--vw) - var(--sal) - var(--sar) - 110px) / 15));
+  --hand-h: calc(var(--htw) * 4 / 3 * .94);   /* .94 = 手牌の表の面の縮み（style.css の #myseat .hand の --fy） */
+  /* 手牌の下の空き。利用者の指定「手牌の下側のスペースがもったいないからつぶしてほしい」（12-13）で、
+     ホームの線の分（--sab = 約 21px）を空けるのをやめた。ホームの線は手牌の下の端に少し重なる */
+  --hand-b: 3px;
+  /* 手牌の下に見える「手前の側面」の高さ（style.css の #myseat の --tk2 = .22em と合わせる）。手牌はこの分だけ上に置く */
+  --hand-wall: calc(var(--htw) * 0.22);
+  /* 卓の大きさ。3 つのうち小さいもの:
+       高さ × --zoom
+       幅から: 下家の副露の奥の端（卓の中心から 0.343 × 大きさ）が、右上のカード（幅 150px＋余白）に届かない大きさ
+       高さから: 対面の副露から自分の河の 3 段目まで（--vfit × 大きさ）が、手牌の上に収まる大きさ */
+  --S: min(calc(var(--vh) * var(--zoom)),
+           calc((var(--vw) * .5 - 166px - min(var(--sar), 18px)) * var(--wfit)),
+           calc((var(--vh) - var(--hand-b) - var(--hand-h) - var(--hand-wall) - 28px) / var(--vfit)));
+}
+html.phone body { font-size: 14px; -webkit-text-size-adjust: 100%; touch-action: manipulation;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none; }
+html.phone #app, html.phone #stage { height: var(--vh); }
+html.phone #scene { perspective: calc(var(--S) * var(--persp)); }
+html.phone #plane { top: calc(var(--vh) - var(--hand-b) - var(--hand-h) - var(--hand-wall) - 4px - var(--S) * var(--pbot)); transform: rotateX(var(--tilt)); }
+html.phone .river { height: calc(var(--P) * var(--rh)); }
+/* 左右の人の手と副露は、手前の端を空けて奥へ寄せる（副露が 4 つの時に、自分の手や右下のボタンの後ろに入らないように） */
+html.phone .pseat[data-pos="1"] .oppline { padding-left: calc(var(--P) * var(--sidepad)); }    /* 下家: 列の左が手前 */
+html.phone .pseat[data-pos="3"] .oppline { padding-right: calc(var(--P) * var(--sidepad)); }   /* 上家: 列の右が手前 */
+
+/* ------------------------------------------------------------ 平らに重ねる表示 */
+html.phone #info-box { left: var(--el); top: 10px; font-size: 11px; padding: .4em .6em .45em; }
+html.phone #dora-row { --tw: 17px; }
+html.phone .nameplate { font-size: 10px; }
+/* 対面の名札は画面の上の端に付ける（卓を大きくしたので、4px 空けると対面の副露の端にかかる） */
+html.phone .nameplate[data-pos="2"] { top: 0; border-top: 0; border-radius: 0 0 10px 10px; }
+/* 左右の人の名札は、画面の端ではなく卓の横に置く（画面が横に長いので） */
+/* 高さは 48%（PC の 37% だと、右上の小さいカードが長い時に右の名札と重なる） */
+html.phone .nameplate[data-pos="1"] { right: auto; left: calc(50% + var(--S) * 0.47); top: 48%; }
+html.phone .nameplate[data-pos="3"] { left: auto; right: calc(50% + var(--S) * 0.47); top: 48%; }
+
+html.phone #myseat { bottom: calc(var(--hand-b) + var(--hand-wall)); }
+html.phone #myseat .handrow { --tw: var(--htw); gap: 10px;
+  padding-left: max(calc(var(--el) + 84px), calc(50% - var(--htw) * 7.35)); padding-right: calc(var(--er) + 4px); }
+html.phone #myseat .melds { --tw: calc(var(--htw) * 0.78); }
+/* 指では「乗せる」が無いので、1 回押すと選ぶ（持ち上がる）、もう 1 回で切る（phone.js） */
+html.phone #myseat .hand .tile.sel { transform: translateY(calc(var(--tw) * -0.3)); }
+html.phone #myseat .hand .tile.sel .face { box-shadow: inset 0 0 0 .03em #fff, 0 0 .45em rgba(255, 255, 255, .9); }
+
+html.phone #toggles { left: var(--el); bottom: var(--hand-b); gap: 5px; }
+html.phone #toggles button { font-size: 11.5px; padding: .5em .85em; }
+
+html.phone #actions { right: calc(var(--er) + 4px); bottom: calc(var(--hand-b) + var(--hand-h) + var(--hand-wall) + 10px); gap: 8px; max-width: 56%; }
+html.phone #actions button { font-size: 17px; padding: .42em 1em; }
+html.phone #actions .tile { --tw: 18px; }
+html.phone #actions .note { font-size: 11.5px; }
+
+/* 待ちの表示は、左上の局の表示のすぐ下に置く（2026-12-13）。前は手牌の左上（便利ボタンの右）に横 1 列で出していたが、
+   上家の副露（副露 2 つから。幅の狭い機種は 1 つから）と、待ちが多い時は自分の河の 3 段目に被った。
+   局の表示の下〜上家の名札の上は、副露が 4 つでも卓の牌が来ない（測った幅: iPhone 17 で 139px、狭い機種で 137px）。
+   1 行目に「待ち・計 N 枚」、その下に牌を 5 列まで並べて折り返す（6 種以上は 2 段）。
+   幅は 117px まで（Safari の中 = 高さ 340px では上家の名札が x 149px から始まるので、それより左で止める）。
+   見出しは「切ると 待ち 計 12 枚」が 1 行に入る字の大きさと間（10px・4px）。フリテンの時だけ見出しが 2 行になる。
+   5 種までは、4 つの大きさとも何にも被らない。6 種以上は、幅の狭い機種やフリテンの時に上家の名札に 6〜19px かかる（名札だけ）。
+   top = 局の表示の下端（10px + 高さ 83px）＋ 3px。局の表示の高さを変えたら、ここも直す */
+html.phone #waits-box { left: var(--el); top: 96px; bottom: auto; transform: none; flex-wrap: wrap; align-items: baseline;
+  gap: 2px 4px; padding: 3px 6px 4px; font-size: 10px; line-height: 1.3; max-width: 117px; white-space: normal; border-radius: 9px; }
+html.phone #waits-box .tiles { --tw: 17px; order: 5; flex: 0 0 100%; flex-wrap: wrap; gap: 2px 4px; }
+html.phone #waits-box .w { gap: 1px; font-size: 9px; line-height: 1; }
+
+html.phone .callfx[data-pos="1"] { left: calc(50% + var(--S) * 0.33); }
+html.phone .callfx[data-pos="3"] { left: calc(50% - var(--S) * 0.33); }
+html.phone .winseat[data-pos="1"] { left: calc(50% + var(--S) * 0.3); }
+html.phone .winseat[data-pos="3"] { left: calc(50% - var(--S) * 0.3); }
+html.phone #banner { font-size: 11px; top: 4px; }
+
+html.phone #start-screen { gap: 8px; }
+html.phone #start-icon { width: 60px; }
+html.phone #start-screen h1 { font-size: 28px; }
+html.phone button.big { font-size: 18px; padding: 10px 30px; }
+
+/* 結果の窓: 中身（左、スクロールする）と、ボタンの列（右、動かない）に分ける。--rail = ボタンの列の幅 */
+html.phone #modal-box { width: min(calc(var(--vw) - var(--sal) - var(--sar) - 16px), 800px); max-height: 96%; padding: 0;
+  position: relative; overflow: hidden; display: flex; --rail: 96px; }
+html.phone #modal-box > div { flex: 1; min-width: 0; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch;
+  padding: 12px calc(var(--rail) + 24px) 12px 16px; }
+html.phone #modal-box h2 { font-size: 18px; margin-bottom: 4px; }
+html.phone #modal-box .result { padding: 8px 0; }
+html.phone #modal-box .tiles { --tw: 28px; margin: 6px 0 8px; }
+html.phone #modal-box .tiles.small { --tw: 22px; }
+html.phone #modal-box .who { font-size: 16px; }
+html.phone #modal-box .points { font-size: 18px; }
+html.phone #modal-box .foot .muted { display: none; }   /* 「Enter / スペースでも進みます」はスマホでは出さない */
+html.phone table.scores td, html.phone table.scores th { padding: 3px 8px; }
+/* 「次へ」（半荘の結果の窓では「牌譜で見直す」「新しい対局」）は、窓の右の列の真ん中に置く。中身をスクロールしても動かない
+   （置く基準は #modal-box。スクロールする箱の外が基準なので、一緒に流れず、切り取られもしない）。
+   12-13 までは下の行に position: sticky で貼り付けていたが、iPhone の縦持ち（画面ごと回す）では貼り付かず、
+   「一番下までスクロールしないと押せない」と言われた（利用者。WebKit で再現できる: _cache\webkit\modal_probe.py） */
+html.phone #modal-box .foot { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: var(--rail);
+  margin: 0; padding: 0; flex-direction: column; align-items: stretch; gap: 10px; }
+html.phone #modal-box .foot button { width: 100%; min-height: 52px; padding: 4px 6px; font-size: 13px; }
+html.phone #modal-box .foot #btn-next { min-height: 60px; font-size: 18px; font-weight: 700; }
+
+/* 牌譜の見直し中の、進む・戻るのボタン（引き出しを閉じたまま局面を送れるように。phone.js が作る） */
+#mini-nav { display: none; }
+html.phone #mini-nav.on { display: flex; position: absolute; right: calc(var(--er) + 4px);
+  bottom: calc(var(--hand-b) + var(--hand-h) + var(--hand-wall) + 10px); gap: 6px; pointer-events: auto; z-index: 6; }
+html.phone #mini-nav button { font-size: 13px; padding: 8px 12px; background: rgba(16, 24, 34, .85);
+  border: 1px solid rgba(140, 170, 210, .4); }
+
+/* ------------------------------------------------------------ コーチの欄（右から出る引き出し） */
+html.phone #side { position: fixed; top: 0; right: 0; height: var(--vh); width: min(460px, calc(var(--vw) * .62)); flex: none;
+  padding-right: var(--sar); transform: translateX(104%); transition: transform .2s ease-out; z-index: 40;
+  box-shadow: -14px 0 40px rgba(0, 0, 0, .6); }
+html.phone.side-open #side { transform: none; }
+/* 見出しは 2 段に詰める（縦が短いので）: 1 段目 = つながり具合・新しい対局・対局をやめる・閉じる、2 段目 = タブ */
+html.phone #side header { position: relative; padding: 6px 12px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+html.phone #title { font-size: 0; }
+html.phone #conn { font-size: 11px; margin-left: 0; }
+html.phone #side header .row { margin: 0; flex-wrap: nowrap; }
+html.phone #tabs { width: 100%; margin-top: 6px; order: 5; }
+html.phone #side button { padding: 7px 12px; }
+/* 欄の下の余白は PC と同じ 12px のまま（.okrow の bottom: -12px がこの余白に合わせてある）。
+   ホームの線の分は、欄の最後に空きを足し、OK の行は自分の下の余白を広げる */
+html.phone .tab { padding: 10px 12px 12px; -webkit-overflow-scrolling: touch; }
+html.phone .tab::after { content: ""; display: block; height: var(--sab); }
+html.phone .card .okrow { padding-bottom: calc(10px + var(--sab)); }
+html.phone .card .okrow .muted { display: none; }   /* 「Enter / スペースでも進みます」はスマホでは出さない */
+#side-close { display: none; }
+html.phone #side-close { display: block; margin-left: auto; order: 3; }
+#side-scrim { display: none; }
+html.phone.side-open #side-scrim { display: block; position: fixed; inset: 0; z-index: 39; background: rgba(4, 8, 12, .35); }
+
+/* ------------------------------------------------------------ 右上の小さい評価のカード */
+#mini-coach { display: none; --tk1: .05em; --tk2: .1em; }
+html.phone #mini-coach { display: block; position: absolute; right: var(--er); top: 10px; width: 150px;
+  pointer-events: auto; z-index: 6; border-radius: 10px; padding: 4px 7px 5px; font-size: 11px; color: #eaf2ff;
+  background: rgba(10, 16, 24, .8); border: 1px solid rgba(140, 170, 210, .32); backdrop-filter: blur(4px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .4); cursor: pointer; }
+html.phone #mini-coach.bad { border-color: #d93636; box-shadow: 0 0 12px rgba(217, 54, 54, .55); }
+#mini-coach .verdict { font-size: 11px; gap: 4px; white-space: nowrap; }
+/* ▸ = 大きい欄（引き出し）を開く所。押す所だと分かるように小さい札にする。カードのほかの所は 2・3 番目の候補を出す／隠す */
+#mini-coach .verdict .more { margin-left: auto; color: #dbe6f5; font-weight: 400; font-size: 12px; line-height: 1;
+  padding: 3px 9px 4px; margin-right: -3px; border-radius: 7px; background: rgba(140, 170, 210, .22); border: 1px solid rgba(140, 170, 210, .38); }
+#mini-coach.fold ol.cands li:nth-child(n+2) { display: none; }
+#mini-coach .tag { font-size: 10.5px; padding: 0 6px; }
+#mini-coach .sub { color: #b9c6d6; }
+#mini-coach ol.cands { margin-top: 1px; padding-left: 1.3em; }
+#mini-coach ol.cands li { margin: 1px 0; }
+#mini-coach ol.cands li.mine { color: var(--gold); }
+#mini-coach .act { gap: 4px; flex-wrap: nowrap; }
+#mini-coach .act .tiles { --tw: 14px; padding-bottom: 2px; }
+#mini-coach .act .q { font-size: 10.5px; margin-left: auto; }
+#mini-coach ol.cands .act { display: flex; }
+#mini-coach .me-tag { display: none; }
+/* 悪手で止まっていて引き出しを閉じている時の OK（鳴きのボタンと同じ場所。右上のカードを長くしないため外に出す） */
+#mini-ok { display: none; }
+html.phone #mini-ok.on { display: block; position: absolute; right: calc(var(--er) + 4px);
+  bottom: calc(var(--hand-b) + var(--hand-h) + var(--hand-wall) + 10px); z-index: 6; pointer-events: auto; font-size: 17px; padding: .42em 1em;
+  border-radius: .55em; box-shadow: 0 5px 14px rgba(0, 0, 0, .45); }
+html.phone.side-open #mini-ok { display: none; }
+
+/* ------------------------------------------------------------ 縦に持った時（画面の向きのロック中など）
+   「横向きにしてください」と出すのをやめて、画面ごと 90 度回し、横向きの並びのまま出す（利用者の指定、2026-12-13）。
+   回す向き: 時計回り（スマホの上の端が左に来るように横に持つ）。逆にするなら rotate(-90deg) translateX(-100%) に変えて、
+            --sal と --sar の中身も入れ替える。
+   入れ替えるもの: 幅と高さ（--vw / --vh）、ノッチの余白（並びの右 = スマホの下、下 = スマホの左）。
+   縦のままだと iPhone は上の端に時計と電池を出す（並びの左の端）。画面の全体を、その帯の下から始める（--pst の分だけ
+   スマホの下へ寄せて、幅もその分せまくする。帯の所には何も描かない = 背景の色だけ）。
+   12-13 の夜までは卓を帯の下まで敷いて、左の角の物だけを内側へ下げていたが、時計と重なって見えた（利用者の指摘）。
+   --pst は iPhone が教える余白（env）。教えてくれない時の予備（--pst-min）は phone.js が入れる。
+   印（phone-portrait）は phone.js が付ける */
+/* 幅が帯の分だけせまくなるので、iPhone 17 では卓の大きさが「幅から」で決まる。2.9 のままだと下家の副露が右上のカードに
+   9px かかった（2.8 で 0。scripts\phone_shot.py iphone17p）。余裕を見て 2.75 */
+html.phone-portrait { --pst: max(env(safe-area-inset-top, 0px), var(--pst-min, 0px)); --wfit: 2.75;
+  --vw: calc(100dvh - var(--pst)); --vh: 100dvw;
+  --sal: 0px; --sar: env(safe-area-inset-bottom, 0px); --sab: env(safe-area-inset-left, 0px); }
+html.phone-portrait, html.phone-portrait body { overflow: hidden; }
+html.phone-portrait body { position: fixed; left: 0; top: 0; width: var(--vw); height: var(--vh); margin: 0;
+  transform-origin: 0 0; transform: translate(var(--vh), var(--pst)) rotate(90deg); }
