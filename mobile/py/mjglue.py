@@ -9,6 +9,7 @@ JS 側の物（mjworker.js が registerJsModule("mjworker_js", …) で渡す。
     bot_new(seat, role) -> int       Miai の 1 席（mjmiai.js の sessionNew。重みは全員で 1 つ）
     bot_react(id, event_json)        -> Promise<Mikiri の答えの JSON>（mjmiai.js の feed。with_outcome = 1）
     bot_free(id)
+    bot_push(id, event_json)         答えを待たずに通知を渡す（その席が何もできない時。失敗は次の bot_react で分かる）
     store_get_settings() / store_put_settings(json) / store_list_games() / store_get_game(id) /
     store_put_game(id, record_json, meta_json)     IndexedDB（どれも Promise。無い時は ""）
 
@@ -56,7 +57,11 @@ class JsBot:
     async def react(self, event: dict) -> dict:
         if self.id is None:
             raise RuntimeError(f"閉じたボット（席 {self.seat}）に通知を渡した")
-        self.mine.observe(event)
+        if not self.mine.observe(event):
+            # 何もできない通知: Miai の局面だけ進め、答えは待たない（どのみち「何もしない」。答えは使わない）。
+            # 待つのは、何かできる席（相手の打牌・鳴き、自分の手番のコーチ）だけになる
+            host.bot_push(self.id, _dumps(event))
+            return self.mine.reply(event, "{}")
         analysis = await host.bot_react(self.id, _dumps(event))
         return self.mine.reply(event, str(analysis))
 

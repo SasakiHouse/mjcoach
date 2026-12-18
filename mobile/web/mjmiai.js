@@ -5,6 +5,7 @@
 //   const miai = await loadMiai({ moduleUrl: "mikiri/mikiri.js", modelBytes, wasmBinary });
 //   const id = miai.sessionNew(seat, outcome);         // 席ごとに 1 つ。outcome = 順位の見込みも出すか（コーチだけ）
 //   const text = await miai.feed(id, eventJson);       // 通知 1 つ → Mikiri の答え（JSON の文字列）
+//   miai.feed(id, eventJson, false);                    // 順位の見込みを今回だけ出さない（答えを使わない通知。結果は同じで軽い）
 //   miai.sessionFree(id);
 //
 // 速さのため、席ごとに別のワーカー（mjmiai_worker.js）で計算する（4 席を同時に。SharedArrayBuffer は使わないので
@@ -62,12 +63,12 @@ export async function loadMiaiLocal({ moduleUrl, modelBytes, bot = BOT, topK = T
       sessions.set(id, { s, outcome: outcome ? 1 : 0 });
       return id;
     },
-    feed(id, eventJson) {
+    feed(id, eventJson, outcome = true) {
       const x = sessions.get(id);
       if (!x) throw new Error(`Miai の席 ${id} が無い`);
       const p = cstr(String(eventJson));
       try {
-        const r = M._mikiri_session_feed_json(x.s, p, x.outcome);
+        const r = M._mikiri_session_feed_json(x.s, p, outcome ? x.outcome : 0);
         if (!r) throw new Error("Miai が通知を受け付けない: " + lastError() + "\n通知: " + String(eventJson).slice(0, 300));
         return M.UTF8ToString(r);
       } finally {
@@ -123,7 +124,7 @@ export async function loadMiai({ moduleUrl, modelBytes, bot = BOT, topK = TOP_K,
   const n = workers ?? Math.max(1, Math.min(4, cores - 1));
   if (n <= 0 || typeof Worker === "undefined") {
     const local = await loadMiaiLocal({ moduleUrl, modelBytes, bot, topK, wasmBinary });
-    return { ...local, feed: async (id, json) => local.feed(id, json) };
+    return { ...local, feed: async (id, json, outcome = true) => local.feed(id, json, outcome) };
   }
   const url = workerUrl || new URL("./mjmiai_worker.js", import.meta.url).href;
   const t0 = performance.now();
@@ -151,10 +152,10 @@ export async function loadMiai({ moduleUrl, modelBytes, bot = BOT, topK = TOP_K,
       w.call({ t: "new", sid: id, seat: Number(seat), outcome: !!outcome }).catch(() => {});
       return id;
     },
-    feed(id, eventJson) {
+    feed(id, eventJson, outcome = true) {
       const x = sessions.get(id);
       if (!x) return Promise.reject(new Error(`Miai の席 ${id} が無い`));
-      return x.w.call({ t: "feed", sid: x.sid, json: String(eventJson) });
+      return x.w.call({ t: "feed", sid: x.sid, json: String(eventJson), outcome: !!outcome });
     },
     sessionFree(id) {
       const x = sessions.get(id);
