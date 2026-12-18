@@ -195,7 +195,8 @@
     // 選んだ牌が下がってしまう（利用者の指摘 12-13「勝手に選んでた牌がリセットされるのがうざい」）。
     // 選んだのをやめるのは: 自分で切った時・手牌の外（卓）を押した時・手牌の中身が変わった時（鳴いた・次の局）だけ。
     // 相手の打牌と自分のツモでは、手牌の中身（ツモ牌を除いた並び = sig）は変わらないので、選んだまま。
-    let sel = null;   // { pai, tsumo, idx, sig }
+    let sel = null;   // { pai, tsumo, idx, sig, waitAt }
+    const WAIT_MS = 5000;   // 問いを待って切るのは、2 回目を押してからこの間だけ
     const handTiles = () => [...seat.querySelectorAll(".hand .tile[data-pai]")];
     const isTsumo = (t) => t.classList.contains("tsumo");
     const sigOf = (tiles) => tiles.filter((t) => !isTsumo(t)).map((t) => t.dataset.pai).join(",");
@@ -228,6 +229,16 @@
       const t = sel.tsumo ? tiles.find((x) => isTsumo(x)) : tiles.filter((x) => !isTsumo(x))[sel.idx];
       if (!t || t.dataset.pai !== sel.pai) { sel = null; return; }
       if (!t.classList.contains("sel")) mark(t, true);
+      // 問いが届く前に 2 回目を押していた時: 届いた今、切れる牌なら切る。切れない牌なら選んだのをやめる
+      if (sel.waitAt) {
+        const asked = seat.querySelector(".hand .tile.can, .hand .tile.cannot");
+        if (t.classList.contains("can")) {
+          const fresh = Date.now() - sel.waitAt < WAIT_MS;
+          sel = null;
+          if (fresh) t.click();
+          else clearSel();
+        } else if (asked) clearSel();
+      }
     }
     const handRow = seat.querySelector(".handrow");
     if (handRow) new MutationObserver(restoreSel).observe(handRow, { childList: true });
@@ -235,8 +246,14 @@
     //   切れる牌（.can = 自分の番で、切ってよい牌）なら、切る（覚えるのをやめて、app.js の click に渡す）。true を返す
     //   切れない時（自分の番ではない・リーチ後で切れない牌など）は、選んだのをやめる（利用者 12-13「自分の番じゃないときに
     //   選んでる牌をもう一度押したら選択がリセットされるようにしてほしい」）。false を返す
+    //   ただし自分が切る番（手牌が 3n+2 枚）で、まだ「何を切るか」の問いが届いていない時（.can も .cannot も無い）は、
+    //   選んだまま待って、問いが届いたら切る（restoreSel）。問いが届くのが遅いと、2 回目が「自分の番ではない」扱いになり、
+    //   切れずに選んだのが外れていた（利用者 12-18「選んでる牌をもう一度選んだ時に捨てられるのではなく選択が解除される時がある」）
     const retap = (t) => {
       if (t.classList.contains("can")) { sel = null; return true; }
+      const tiles = handTiles();
+      const asked = tiles.some((x) => x.classList.contains("can") || x.classList.contains("cannot"));
+      if (!asked && tiles.length % 3 === 2 && sel) { sel.waitAt = Date.now(); return false; }
       clearSel(); return false;
     };
     // 指: touchend で自分で決める。既定の動き（ブラウザが作るマウスの合図と click）は止める。

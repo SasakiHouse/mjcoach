@@ -179,6 +179,11 @@ function onLocal(m) {
       if (done) { local.calls.delete(m.id); done(JSON.parse(m.body)); }
       break;
     }
+    case "export": case "import": {
+      const done = local.calls.get(m.id);
+      if (done) { local.calls.delete(m.id); done(m); }
+      break;
+    }
     case "progress":
       if (LOAD_NAMES[m.step]) local.loads[m.step] = m;   // ファイルごとのバイト数
       else if (m.step === "setup") local.setup = true;   // 落とし終わって準備の段階。表示の文だけ変わる
@@ -199,6 +204,67 @@ function localApi(path) {
     local.calls.set(id, resolve);
     local.worker.postMessage({ t: "api", id, path });
   });
+}
+
+// 書き出し・読み込み（ワーカーが置き場所を直接読み書きする）
+function localData(msg) {
+  return new Promise((resolve, reject) => {
+    if (!local.worker) { reject(new Error("まだ読み込んでいません")); return; }
+    const id = ++local.seq;
+    local.calls.set(id, (m) => (m.ok ? resolve(m.value) : reject(new Error(m.error))));
+    local.worker.postMessage({ ...msg, id });
+  });
+}
+
+function dataStatus(text, ok) {
+  const b = $("#data-status");
+  b.textContent = text;
+  b.style.color = ok ? "var(--good)" : "var(--bad)";
+}
+
+async function exportBackup() {
+  try {
+    const text = await localData({ t: "export" });
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+    const name = `mjcoach-backup-${stamp}.json`;
+    const file = new File([text], name, { type: "application/json" });
+    const n = JSON.parse(text).games.length;
+    // iPhone・Android: 共有の画面（「ファイルに保存」など）。使えなければふつうのダウンロード
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "麻雀コーチのデータ" });
+        dataStatus(`牌譜 ${n} 局分と設定を書き出しました。`, true);
+        return;
+      } catch (e) {
+        if (e && e.name === "AbortError") { dataStatus("書き出しをやめました。", false); return; }
+      }
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file); a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    dataStatus(`牌譜 ${n} 局分と設定を書き出しました（${name}）。`, true);
+  } catch (e) {
+    dataStatus(`書き出せませんでした: ${e.message || e}`, false);
+  }
+}
+
+async function importBackup(file) {
+  if (!file) return;
+  try {
+    const r = await localData({ t: "import", text: await file.text() });
+    if (r.settings && settings) {
+      // 今の設定にある項目だけ戻す（知らない項目は送らない）
+      const patch = {};
+      for (const k of Object.keys(settings)) if (k in r.settings) patch[k] = r.settings[k];
+      if (Object.keys(patch).length) patchSettings(patch);
+    }
+    dataStatus(`読み込みました（牌譜 ${r.added} 局分を追加${r.skipped ? `、${r.skipped} 局分はもうあったので飛ばしました` : ""}）。`, true);
+    if (typeof loadGames === "function") loadGames();
+  } catch (e) {
+    dataStatus(`読み込めませんでした: ${e.message || e}`, false);
+  }
 }
 
 function localStatusText() {
@@ -269,6 +335,19 @@ function onMessage(m) {
       render(); break;
     case "prompt":
       live.prompt = m; riichiMode = false; render(); renderHint(); tryAuto(m); break;
+    case "hint":
+      // 自分の番の問いは先に届き、Miai のおすすめは計算が済んでから届く（スマホ版）
+      if (live.prompt && live.prompt.id === m.id) {
+        live.prompt = { ...live.prompt, hint: m.hint, hint_pending: false };
+        // 手牌は描き直さない（ツモの動きがもう一度出ないように）。今の手牌に印だけ足す
+        const hand = $("#myseat .handrow .hand");
+        if (m.hint && assistOn() && hand && !viewing && !hand.querySelector(".assist")) {
+          const lg = live.prompt.legal;
+          markAssist(hand, m.hint, new Set(riichiMode ? lg.riichi_discards : lg.discards));
+        }
+        renderHint();
+      }
+      break;
     case "review":
       live.lastReview = m.review;
       if (m.review.bad) {
@@ -1295,6 +1374,12 @@ function bind() {
   $("#set-pause").addEventListener("change", (e) => patchSettings({ pause_on_bad: e.target.checked }));
   $("#set-hint").addEventListener("change", (e) => patchSettings({ hint: e.target.checked }));
   $("#set-threshold").addEventListener("change", (e) => patchSettings({ threshold: Number(e.target.value) }));
+  if (LOCAL) {
+    $("#data-move").hidden = false;
+    $("#btn-export").addEventListener("click", () => { sfx("click"); exportBackup(); });
+    $("#btn-import").addEventListener("click", () => { sfx("click"); $("#import-file").value = ""; $("#import-file").click(); });
+    $("#import-file").addEventListener("change", (e) => importBackup(e.target.files && e.target.files[0]));
+  }
   $("#set-speed").addEventListener("change", (e) => patchSettings({ speed: Number(e.target.value) }));
   $("#set-seat").addEventListener("change", (e) => patchSettings({ seat: e.target.value === "random" ? "random" : Number(e.target.value) }));
   $("#set-sfx").addEventListener("change", (e) => { prefs.sfx = e.target.checked; localStorage.setItem("mj.sfx", prefs.sfx ? "1" : "0"); sfx("click"); });
