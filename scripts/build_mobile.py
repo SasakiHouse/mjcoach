@@ -55,7 +55,7 @@ PYODIDE_VERSION = "314.0.8"
 SOURCE_URL = "https://github.com/SasakiHouse/mjcoach"
 
 # ワーカーの中の Python が使う mjcoach のモジュール（websession が読み込む物。agents・server・llm・replay・review_log は使わない）
-MJCOACH = ["__init__", "coach", "facts", "game", "kyoku", "legal", "miai", "scoring", "session_core", "settings",
+MJCOACH = ["__init__", "coach", "facts", "game", "kyoku", "legal", "miai", "play_modes", "scoring", "session_core", "settings",
            "table", "tiles", "trends", "view", "websession"]
 WEB = ["app.js", "style.css", "phone.css", "phone.js", "icon.png"]
 MOBILE_WEB = ["mjworker.js", "mjcore.js", "mjcore.wasm", "mjmiai.js", "mjmiai_worker.js", "mjoffline.js"]
@@ -127,6 +127,14 @@ def check_sources() -> None:
         for p, how in missing:
             log(f"  無い: {p}")
             log(f"        取り方: {how}")
+        sys.exit(1)
+    # mikiri.json に、打ち方のモードで使うボット（T・S も）があるか（公式の物で上書きした時に気付くように）
+    sys.path.insert(0, str(PROJ))
+    from mjcoach.play_modes import check_bot_config
+    try:
+        check_bot_config(PROJ / "mobile" / "web" / "mikiri" / "mikiri.json")
+    except RuntimeError as ex:
+        log(f"止めます: {ex}（mjcoach/play_modes.py の ensure_bot_config で足せる）")
         sys.exit(1)
     # 版を確かめる（違う版を入れた時に気付くように）
     pv = json.loads((PYODIDE / "package.json").read_text(encoding="utf-8")).get("version") \

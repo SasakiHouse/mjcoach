@@ -14,6 +14,7 @@ import json
 import random
 from pathlib import Path
 
+from . import play_modes
 from .coach import evaluate, hint
 from .facts import explain, shanten_of, visible_counts
 from .game import kyoku_name
@@ -251,10 +252,15 @@ def slim_review(r: dict) -> dict:
 
 
 # ---------------------------------------------------------------- 半荘の終わり・牌譜
-def finish_record(record: dict, reviews: list[dict], settings: dict) -> None:
-    """牌譜に、コーチの評価と、その時の設定を足す。"""
+def finish_record(record: dict, reviews: list[dict], settings: dict, play_mode: str | None = None) -> None:
+    """牌譜に、コーチの評価と、その時の設定を足す。
+
+    play_mode: この対局を打った AI の打ち方のモード（対局の始めに決めた物。対局中に設定を変えても変わらない）。
+    無ければ今の設定。モードの無い牌譜（モードを選べるようになる前）はラス回避とみる（play_modes.record_mode）。
+    """
     record["coach"] = reviews
     record["coach_engine"] = "miai"   # 評価値の目盛り（Miai の pt）。Mortal の頃の牌譜には無い（傾向では数えない）
+    record["play_mode"] = play_modes.get(play_mode or settings.get("play_mode"))["key"]
     record["settings"] = {k: settings[k] for k in ("mode", "hint", "threshold")}
 
 
@@ -274,6 +280,7 @@ def make_meta(game_id: str, record: dict) -> dict:
         "human_seat": record.get("human_seat"), "final_scores": record["final_scores"], "ranks": record["ranks"],
         "kyokus": len(record["kyokus"]), "decisions": len(coach),
         "bad": sum(1 for r in coach if r["bad"]), "same": sum(1 for r in coach if r["same"]),
+        "play_mode": play_modes.record_mode(record),
     }
 
 
@@ -328,6 +335,11 @@ def game_detail(game_id: str, rec: dict) -> dict:
 
 
 TRENDS_READ = 80   # 傾向のために読む牌譜の数（新しい方から。Mortal の頃の物も混ざるので、数える上限より少し多め）
+
+
+def trends_mode(query_value) -> str | None:
+    """/api/trends?mode=... のモード（"all" や知らない値は None = すべてのモード）。"""
+    return query_value if query_value in play_modes.KEYS else None
 
 
 def kyoku_steps(rec: dict, n: int, reveal: int = 0) -> dict | None:

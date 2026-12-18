@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import random
 
+from . import play_modes
 from .miai import MiaiProcess
 from .table import NONE
 
@@ -34,14 +35,15 @@ class Agent:
 class MiaiAgent(Agent):
     """対戦相手としての Miai（mjcoach/miai.py）。"""
 
-    def __init__(self, name: str = "Miai", threads: int = 4) -> None:
+    def __init__(self, name: str = "Miai", threads: int = 4, play_mode: str = play_modes.DEFAULT) -> None:
         self.name = name
         self.threads = threads   # 使わない（昔の Mortal の子プロセスの名残。呼ぶ側を変えないため受け取る）
+        self.play_mode = play_mode   # 打ち方のモード（play_modes.py）
         self.bot: MiaiProcess | None = None
 
     def start(self, seat: int) -> None:
         self.seat = seat
-        self.bot = MiaiProcess(seat, tag="opp")
+        self.bot = MiaiProcess(seat, tag="opp", play_mode=self.play_mode)
 
     def post(self, event: dict, legal: dict | None) -> None:
         self.bot.send(event)

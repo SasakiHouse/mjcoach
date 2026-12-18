@@ -24,7 +24,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import GAMES_DIR, PROJ, TEST_DATA, llm, settings as settings_mod
+from . import GAMES_DIR, PROJ, TEST_DATA, llm, play_modes, settings as settings_mod
 from . import session_core as core
 from .agents import Agent, MiaiAgent
 from .miai import MiaiProcess
@@ -47,14 +47,15 @@ class HumanAgent(Agent):
 
     name = core.HUMAN_NAME
 
-    def __init__(self, session: "Session") -> None:
+    def __init__(self, session: "Session", play_mode: str = play_modes.DEFAULT) -> None:
         self.session = session
+        self.play_mode = play_mode
         self.coach: MiaiProcess | None = None
         self._legal: dict | None = None
 
     def start(self, seat: int) -> None:
         self.seat = seat
-        self.coach = MiaiProcess(seat, tag="coach")
+        self.coach = MiaiProcess(seat, tag="coach", play_mode=self.play_mode)
 
     def post(self, event: dict, legal: dict | None) -> None:
         self._legal = legal
@@ -87,6 +88,7 @@ class Session:
         self.prompt_id = 0
         self.human_seat = 0
         self.names = ["", "", "", ""]
+        self.play_mode = play_modes.DEFAULT   # 今の対局の打ち方のモード（対局の始めに設定から決める）
         self.reviews: list[dict] = []
         self._pending_review: dict | None = None
         self._after_reach: dict | None = None
@@ -131,7 +133,7 @@ class Session:
             self.loop.call_soon_threadsafe(q.put_nowait, msg)
 
     def hello(self) -> dict:
-        return {"t": "hello", "settings": self.settings, "state": self.state}
+        return {"t": "hello", "settings": self.settings, "state": self.state, "play_modes": play_modes.ui_table()}
 
     # ------------------------------------------------------------ 画面から来る
     def handle(self, msg: dict) -> None:
@@ -181,9 +183,10 @@ class Session:
     def _run(self, seed: int | None = None) -> None:
         seat = core.pick_seat(self.settings["seat"], seed)
         self.human_seat = seat
+        play_mode = self.play_mode = self.settings["play_mode"]   # 対局の途中で設定を変えても、この対局はこのまま
         names = core.seat_names(seat)
-        human = HumanAgent(self)
-        agents: list[Agent] = [human if s == seat else MiaiAgent(names[s]) for s in range(4)]
+        human = HumanAgent(self, play_mode)
+        agents: list[Agent] = [human if s == seat else MiaiAgent(names[s], play_mode=play_mode) for s in range(4)]
         self.names = [a.name for a in agents]
         self.state = {"phase": "starting"}
         self.send(core.starting_msg(self.names, seat))
@@ -198,7 +201,7 @@ class Session:
             self.state = {"phase": "error", "text": str(ex)}
             self.send({"t": "error", "text": f"対局が止まりました: {ex}"})
             return
-        core.finish_record(record, self.reviews, self.settings)
+        core.finish_record(record, self.reviews, self.settings, play_mode)
         path = save_record(record, GAMES_DIR)
         write_meta(path, record)
         # 解説がまだ無い悪手は、これから作って牌譜に書き足す
@@ -336,8 +339,8 @@ def _load_record(game_id: str) -> dict | None:
 
 
 @app.get("/api/trends")
-def get_trends() -> JSONResponse:
-    """たまった牌譜から、Miai とずれやすい場面をまとめる（傾向のタブ）。"""
+def get_trends(mode: str = "all") -> JSONResponse:
+    """たまった牌譜から、Miai とずれやすい場面をまとめる（傾向のタブ）。mode: 打ち方のモード（"all" はすべて）。"""
     from .trends import analyze
 
     recs = []
@@ -345,7 +348,7 @@ def get_trends() -> JSONResponse:
         rec = _load_record(str(m.get("id", "")))
         if rec is not None:
             recs.append((m["id"], rec))
-    return JSONResponse(analyze(recs))
+    return JSONResponse(analyze(recs, core.trends_mode(mode)))
 
 
 @app.get("/api/games/{game_id}")

@@ -76,5 +76,10 @@ em++ -std=c++17 -O3 -msimd128 -fexceptions -fno-rtti \
   "${EXTRA_FLAGS[@]}" \
   -o "${OUT_DIR}/${OUT_NAME}"
 
-cp "${MIKIRI_ROOT}/mikiri.json" "${OUT_DIR}/mikiri.json"
+# mikiri.json（ボットの設定）は、リポジトリの物に mjcoach が打ち方のモード用のボット T・S を足してある
+# （mjcoach/play_modes.py）。公式の物で上書きしない。無い時だけ写す（その後 T・S を足すこと）
+if [ ! -f "${OUT_DIR}/mikiri.json" ]; then
+  cp "${MIKIRI_ROOT}/mikiri.json" "${OUT_DIR}/mikiri.json"
+  echo "mikiri.json を写した。mjcoach/play_modes.py のボット T・S を足すこと（PC 版の起動時に足す ensure_bot_config と同じ）"
+fi
 echo "Built ${OUT_DIR}/${OUT_NAME}"

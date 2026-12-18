@@ -6,7 +6,7 @@ JS 側の物（mjworker.js が registerJsModule("mjworker_js", …) で渡す。
     post_msg(text)                   画面へ 1 通（PC 版で WebSocket から送っていた JSON の文字列）
     post_api(id, status, body)       /api/... の答え（body は JSON の文字列）
     post_fatal(text)                 例外を画面に出す
-    bot_new(seat, role) -> int       Miai の 1 席（mjmiai.js の sessionNew。重みは全員で 1 つ）
+    bot_new(seat, role, bot) -> int  Miai の 1 席（mjmiai.js の sessionNew。重みは全員で 1 つ。bot はボット ID = 打ち方のモード）
     bot_react(id, event_json)        -> Promise<Mikiri の答えの JSON>（mjmiai.js の feed。with_outcome = 1）
     bot_free(id)
     bot_push(id, event_json)         答えを待たずに通知を渡す（その席が何もできない時。失敗は次の bot_react で分かる）
@@ -23,6 +23,7 @@ import traceback
 
 import mjworker_js as host  # noqa: I001  mjworker.js が registerJsModule で渡した物
 
+from mjcoach import play_modes
 from mjcoach.miai import MiaiSeat
 from mjcoach.websession import WebSession
 
@@ -48,11 +49,12 @@ class JsBot:
     合法手・シャンテン数は MiaiSeat の PlayerState（libriichi の代わり = mjcore.wasm）から取る。
     """
 
-    def __init__(self, seat: int, role: str) -> None:
+    def __init__(self, seat: int, role: str, play_mode: str = play_modes.DEFAULT) -> None:
         self.seat = seat
         self.role = role
-        self.mine = MiaiSeat(seat)
-        self.id: int | None = int(host.bot_new(seat, role))
+        mode = play_modes.get(play_mode)
+        self.mine = MiaiSeat(seat, mode["key"])   # pt の直し方もモードの重みで
+        self.id: int | None = int(host.bot_new(seat, role, mode["bot"]))
 
     async def react(self, event: dict) -> dict:
         if self.id is None:
