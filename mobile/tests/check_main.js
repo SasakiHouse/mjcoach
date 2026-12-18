@@ -5,7 +5,7 @@
 // ページはプロジェクトのフォルダの根から配る（mobile/tests/serve.py）。
 
 import { loadMjCore, pyBridge } from "../web/mjcore.js";
-import { createInfer } from "../web/mjinfer.js";
+import { createInfer } from "./mjinfer.js";   // Mortal のモデルの推論（アプリでは使わなくなった。この確かめだけ）
 import { runPsCheck } from "./check_ps.js";
 import { runBotCheck } from "./check_bot.js";
 

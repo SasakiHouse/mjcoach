@@ -2,8 +2,8 @@
 //
 // 中で動かす物:
 //   Pyodide（ブラウザの中の Python）… mjcoach の WebSession（卓・コーチ・理由。PC 版の server.Session と同じ文を同じ順で送る）
-//   mjcore.wasm（mjcore.js）……………… Mortal のルールと打ち手（libriichi の写し）。Python からは libriichi の代わり
-//   onnxruntime-web（mjinfer.js）……… Mortal のモデル（ONNX）の推論。1 スレッド（下の「1 スレッドの理由」）
+//   mjcore.wasm（mjcore.js）……………… Mortal のルール（libriichi の写し）。Python からは libriichi の代わり
+//   mikiri.wasm（mjmiai.js）…………………… 麻雀 AI「Miai」（Miai Mahjong by nanomena）の推論エンジン Mikiri。1 スレッド
 // ページ（web/app.js。window.MJ_LOCAL = true の時）とは postMessage でやり取りする。
 //
 //   ページ → ワーカー:
@@ -14,6 +14,7 @@
 //     {t:"api", id, status, body}   body = PC 版の fetch の中身（JSON の文字列）
 //     {t:"progress", step, loaded, total}   読み込みの進み具合（バイト）。step はファイル（python・stdlib・engine・
 //                                   model・rules・app）か段階（setup）。total 0 は大きさが分からない
+//                                   （engine は mikiri.wasm、model は Miai の重み riichi-4p-2612.safetensors）
 //     {t:"ready", timings, info}    準備完了（hello を送った後）。timings は読み込みにかかった時間の内訳（ミリ秒）
 //     {t:"fatal", text}             止まった・例外（Python は traceback の最後の数行）
 //   準備が済む前に来た msg・api は、済んでから順に処理する。
@@ -26,26 +27,22 @@
 // テスト用の問い合わせ: {t:"api", path:"/local/stats"} → 読み込みの内訳とボットの時間（画面は使わない）。
 //
 // 1 スレッドの理由: スレッド（SharedArrayBuffer）は COOP/COEP のヘッダーが要り、ふつうの静的な置き場所に
-// そのまま置けない。iPhone 17 の実測で 1 スレッド 約 26 ms/手なので足りる。WebGPU・JSPI も使わない。
+// そのまま置けない。代わりに Miai は席ごとに別のワーカー（mjmiai_worker.js）で同時に計算する（mjmiai.js）。
 //
 // 罠:
-// - mjcore のボットは推論（infer）を待っている間に botFree してはいけない（推論の後に結果を書く場所が無くなる）。
-//   ここでは推論の途中なら、終わってから消す（対局をやめた・やり直した時に起きる）。
 // - Pyodide の今の版は JS の null を None ではなく jsnull にする。Python に返す「無い」は空の文字列にしている。
 // - 浅い所（/app）に Python のファイルを置くと mjcoach の parents[1] が IndexError。/srv/mj/app に置く。
 
-import { loadMjCore, pyBridge, NONE_REPLY } from "./mjcore.js";
-import { createInfer } from "./mjinfer.js";
+import { loadMjCore, pyBridge } from "./mjcore.js";
+import { loadMiai } from "./mjmiai.js";
 
 const PATHS = {
   pyodideDir: "pyodide/",                     // Pyodide の indexURL（pyodide.asm.wasm・python_stdlib.zip・pyodide-lock.json）
   pyodideJs: "pyodide/pyodide.esm.js",        // 元の名前 pyodide.mjs
   pyodideAsm: "pyodide/pyodide.asm.js",       // 元の名前 pyodide.asm.mjs
-  ortDir: "ort/",
-  ortModule: "ort.wasm.min.js",               // 元の名前 ort.wasm.min.mjs
-  ortMjs: "ort/ort-wasm-simd-threaded.js",    // 元の名前 ort-wasm-simd-threaded.mjs
-  ortWasm: "ort/ort-wasm-simd-threaded.wasm",
-  model: "mortal.onnx",
+  mikiriJs: "mikiri/mikiri.js",               // 元の名前 mikiri.mjs（mikiri.json も同じフォルダから読む）
+  mikiriWasm: "mikiri/mikiri.wasm",
+  model: "miai/riichi-4p-2612.safetensors",   // Miai Model License 1.0（同じフォルダの MODEL-LICENSE.txt）
   mjcore: "mjcore.wasm",
   app: "mjapp.zip",                           // Python の中身（mjcoach・mahjong・libriichi の代わり・mjglue.py）
 };
@@ -54,8 +51,8 @@ const at = (p) => new URL(p, import.meta.url).href;
 
 // 進み具合を出すファイル（URL の終わり → step の名前）
 const STEPS = [
-  ["pyodide.asm.wasm", "python"], ["python_stdlib.zip", "stdlib"], ["ort-wasm-simd-threaded.wasm", "engine"],
-  ["mortal.onnx", "model"], ["mjcore.wasm", "rules"], ["mjapp.zip", "app"],
+  ["pyodide.asm.wasm", "python"], ["python_stdlib.zip", "stdlib"], ["mikiri.wasm", "engine"],
+  ["riichi-4p-2612.safetensors", "model"], ["mjcore.wasm", "rules"], ["mjapp.zip", "app"],
 ];
 
 // ---------------------------------------------------------------- ページへ
@@ -180,16 +177,12 @@ const store = {
   }),
 };
 
-// ---------------------------------------------------------------- ボット（mjcore.js）と時間の記録
+// ---------------------------------------------------------------- ボット（mjmiai.js）と時間の記録
 const stats = { load: null, info: null, bots: {} };
-function note(role, t, totalMs) {
-  const s = stats.bots[role] || (stats.bots[role] = { calls: 0, evals: 0, encode_ms: 0, infer_ms: 0, finish_ms: 0, total: [] });
+function note(role, totalMs) {
+  const s = stats.bots[role] || (stats.bots[role] = { calls: 0, total: [] });
   s.calls++;
-  if (t && t.n > 0) {
-    s.evals++;
-    s.encode_ms += t.encode_ms; s.infer_ms += t.infer_ms; s.finish_ms += t.finish_ms;
-    if (s.total.length < 20000) s.total.push(totalMs);
-  }
+  if (s.total.length < 20000) s.total.push(totalMs);
 }
 function summary(a) {
   if (!a.length) return null;
@@ -199,46 +192,38 @@ function summary(a) {
 }
 function statsBody() {
   const bots = {};
-  for (const [role, s] of Object.entries(stats.bots)) {
-    const k = Math.max(1, s.evals);
-    bots[role] = { calls: s.calls, evals: s.evals, encode_ms: +(s.encode_ms / k).toFixed(2),
-      infer_ms: +(s.infer_ms / k).toFixed(2), finish_ms: +(s.finish_ms / k).toFixed(2), total_ms: summary(s.total) };
-  }
+  for (const [role, s] of Object.entries(stats.bots)) bots[role] = { calls: s.calls, total_ms: summary(s.total) };
   return { load: stats.load, info: stats.info, bots };
 }
 
-function makeHost(core, infer) {
-  const bots = new Map();   // id → { role, busy: 推論の途中の数, freeLater }
-  const free = (id) => { bots.delete(id); core.botFree(id); };
+function makeHost(miai) {
+  const bots = new Map();   // id → role
   return {
     post_msg: (text) => post({ t: "msg", data: String(text) }),
     post_api: (id, status, body) => post({ t: "api", id, status, body: String(body) }),
     post_fatal: (text) => fatal(text),
     bot_new: (seat, role) => {
-      const id = core.botNew(Number(seat));
-      bots.set(id, { role: String(role), busy: 0, freeLater: false });
+      const id = miai.sessionNew(Number(seat), String(role) === "coach");   // 順位の見込みはコーチだけ
+      bots.set(id, String(role));
       return id;
     },
     bot_free: (id) => {
-      const b = bots.get(id);
-      if (!b) return;
-      if (b.busy) b.freeLater = true; else free(id);
+      if (!bots.has(id)) return;
+      bots.delete(id);
+      miai.sessionFree(id);
     },
+    // 席ごとのワーカーで計算する（mjmiai.js）。Python は 4 席ぶんを同時に await する
     bot_react: async (id, eventJson) => {
-      const b = bots.get(id);
-      if (!b || b.freeLater) return NONE_REPLY;   // 閉じた（閉じかけの）ボット。答えはもう使われない
-      b.busy++;
+      const role = bots.get(id);
+      if (role === undefined) return "{}";   // 閉じたボット。答えはもう使われない
       const t0 = performance.now();
       try {
-        const reply = await core.botReact(id, String(eventJson), infer);
-        note(b.role, core.lastTimings, performance.now() - t0);
-        return reply;
+        const text = await miai.feed(id, String(eventJson));
+        note(role, performance.now() - t0);
+        return text;
       } catch (e) {
-        if (b.freeLater) return NONE_REPLY;      // 対局をやめた後の失敗は、もう誰も待っていない
+        if (!bots.has(id)) return "{}";      // 対局をやめた後の失敗は、もう誰も待っていない
         throw e;
-      } finally {
-        b.busy--;
-        if (!b.busy && b.freeLater) free(id);
       }
     },
     ...store,
@@ -276,24 +261,22 @@ async function init() {
     const s = performance.now();
     return p.then((v) => { timings[name] = Math.round(performance.now() - s); return v; });
   };
-  // 全部を並べて読む。推論エンジンの wasm とモデルも先に落とし始める（onnxruntime-web に任せると、
-  // モデルを落とし終わってから wasm を落とし始めるので遅い。全部の大きさが最初に分かる利点もある）
+  // 全部を並べて読む（全部の大きさが最初に分かる）。Miai の重みは読み込んだら Mikiri の中に写して捨てる
   const modelP = timed("model_download_ms", fetchBytes(at(PATHS.model)));
-  const engineP = timed("engine_download_ms", fetchBytes(at(PATHS.ortWasm)));
-  const [py, core, zip, infer] = await Promise.all([
+  const engineP = timed("engine_download_ms", fetchBytes(at(PATHS.mikiriWasm)));
+  const [py, core, zip, miai] = await Promise.all([
     timed("python_ms", startPython()),
     timed("rules_ms", loadMjCore({ wasmUrl: at(PATHS.mjcore) })),
     timed("app_download_ms", fetchBytes(at(PATHS.app))),
-    timed("ai_ms", Promise.all([modelP, engineP]).then(([modelBytes, wasmBinary]) => createInfer({
-      ortBase: at(PATHS.ortDir), ortModule: PATHS.ortModule, wasmPaths: { mjs: at(PATHS.ortMjs) },
-      modelBytes, wasmBinary, threads: 1 }))),
+    timed("ai_ms", Promise.all([modelP, engineP]).then(([modelBytes, wasmBinary]) => loadMiai({
+      moduleUrl: at(PATHS.mikiriJs), modelBytes, wasmBinary }))),
   ]);
   timings.download_ms = Math.round(performance.now() - t0);
   post({ t: "progress", step: "setup", loaded: 0, total: 0 });
 
   let t = performance.now();
   py.registerJsModule("mjcore_js", pyBridge(core));
-  py.registerJsModule("mjworker_js", makeHost(core, infer));
+  py.registerJsModule("mjworker_js", makeHost(miai));
   py.unpackArchive(zip, "zip", { extractDir: APP_DIR });
   py.runPython(`import sys\nif ${JSON.stringify(APP_DIR)} not in sys.path: sys.path.insert(0, ${JSON.stringify(APP_DIR)})`);
   timings.unpack_ms = Math.round(performance.now() - t);
@@ -309,7 +292,8 @@ async function init() {
 
   const info = {
     pyodide: py.version, python: py.runPython("import sys; sys.version.split()[0]"),
-    mjcore: core.version, mjcore_init_ms: +core.initMs.toFixed(1), ort: infer.info, seed,
+    mjcore: core.version, mjcore_init_ms: +core.initMs.toFixed(1), miai: miai.info,
+    miai_init_ms: +miai.initMs.toFixed(1), seed,
   };
   stats.load = timings;
   stats.info = info;

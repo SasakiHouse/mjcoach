@@ -1,6 +1,6 @@
-"""ブラウザ用のセッション（websession.WebSession）の動き。Mortal の代わりに、ツモ切りだけする相手を使う。
+"""ブラウザ用のセッション（websession.WebSession）の動き。Miai の代わりに、ツモ切りだけする相手を使う。
 
-PC 版（server.Session）と同じ文になるかは、Mortal を使う scripts\\websession_check.py で確かめる。
+PC 版（server.Session）と同じ文になるかは、Miai を使う scripts\\websession_check.py で確かめる。
 ここでは、止める・やり直す・つなぎ直す・できない手・置き場所（store）・間の入れ方を確かめる。
 設定と牌譜はメモリの中だけ（利用者の config\\settings.json・logs\\games には触らない）。
 """
@@ -13,6 +13,7 @@ import json
 import helpers  # noqa: F401  （mjcoach を読めるようにする）
 
 from mjcoach.facts import shanten_of
+from mjcoach.settings import DEFAULTS
 from mjcoach.session_core import DELAYS, FORCED_DISCARD_DELAY
 from mjcoach.tiles import counts34
 from mjcoach.websession import MemoryStore, WebSession
@@ -104,7 +105,7 @@ def test_full_game_saves_record_and_api():
         st = await h.ws.api("/api/status")
         assert st == {"phase": "game_end", "screens": 1, "data": "test"}
         rec = h.ws.store.load_game(m["id"])
-        assert rec["settings"]["threshold"] == 2.0 and "coach" in rec and rec["seed"] == 7
+        assert rec["settings"]["threshold"] == DEFAULTS["threshold"] and "coach" in rec and rec["seed"] == 7
         assert all(b.closed for b in h.bots) and len(h.bots) == 4
         # 間: 相手の通知の前に DELAYS × speed、自分の通知と局の始めの前には入れない
         for i, m2 in enumerate(h.log):

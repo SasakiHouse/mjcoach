@@ -1,4 +1,4 @@
-"""すでにある牌譜（Mjai 形式）を、コーチ（Mortal）で採点する。
+"""すでにある牌譜（Mjai 形式）を、コーチ（Miai）で採点する。
 
 対局中と同じ評価（coach.evaluate）と理由（facts.explain）を、牌譜の中の 1 人の判断すべてに付ける。
 結果は対局の牌譜と同じ形で保存できるので、画面の「牌譜」から見直せる。
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .agents import MortalProcess
+from .miai import MiaiProcess
 from .coach import evaluate
 from .facts import explain
 from .game import kyoku_name, ranks
@@ -54,7 +54,7 @@ def review_events(events: list[dict], seat: int, threshold: float, names: list[s
     if names is None:
         names = next((e.get("names") for e in events if e["type"] == "start_game"), None) or ["A", "B", "C", "D"]
     names = list(names)
-    coach = MortalProcess(seat, threads=threads, tag="review")
+    coach = MiaiProcess(seat, tag="review")
     reviews: list[dict] = []
     kyokus: list[dict] = []
     table: TableState | None = None

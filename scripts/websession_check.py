@@ -1,12 +1,12 @@
 """ブラウザ用のセッション（mjcoach\\websession.py）が、PC 版（mjcoach\\server.py の Session）と同じに動くかを確かめる。
 
 使い方:
-  python scripts\\websession_check.py            # PC 版と比べる（Mortal を使う。約 5 分）
-  python scripts\\websession_check.py pure       # 子プロセス・スレッドなしで半荘が回るか（Mortal の代わりにツモ切りの相手。約 10 秒）
+  python scripts\\websession_check.py            # PC 版と比べる（Miai を使う）
+  python scripts\\websession_check.py pure       # 子プロセス・スレッドなしで半荘が回るか（Miai の代わりにツモ切りの相手。約 10 秒）
 
 PC 版と比べる時は、同じ種・同じ「自分の打ち方」で、
-  (a) PC 版の Session（スレッド＋子プロセスの Mortal。画面からの命令は handle に渡す）
-  (b) WebSession（asyncio。ボットは同じ Mortal の子プロセスを asyncio.to_thread で包んだ物）
+  (a) PC 版の Session（スレッド＋Miai。画面からの命令は handle に渡す）
+  (b) WebSession（asyncio。ボットは同じ MiaiProcess を asyncio.to_thread で包んだ物）
 を回し、画面に送った文の列を比べる。間（sleep）は実際には待たず、呼ばれた場所と長さを文の列に挟んで比べる。
 自分の打ち方は 4 通り（follow = ヒントの最善手 / noisy = 種つきの乱数で時々別の手・古い id・余計な continue /
 call = 鳴ける時は鳴く・時々できない手 / after = まとめて振り返り・でたらめ）。ほかに、対局の途中で
@@ -263,14 +263,14 @@ def run_pc(policy: str, seed: int, settings: dict, scenario: dict | None = None)
     return {"log": log, "hellos": hellos, "thread_alive": thread_alive, "agents_left": left, "session": s}
 
 
-# ---------------------------------------------------------------- (b) ブラウザ版（Mortal は子プロセスを to_thread で包む）
+# ---------------------------------------------------------------- (b) ブラウザ版（MiaiProcess を to_thread で包む）
 class ProcBot:
     made: list["ProcBot"] = []
 
     def __init__(self, seat: int, role: str) -> None:
-        from mjcoach.agents import MortalProcess
+        from mjcoach.miai import MiaiProcess
 
-        self.proc = MortalProcess(seat, threads=4, tag="web" + role)
+        self.proc = MiaiProcess(seat, tag="web" + role)
         self.closed = False
         ProcBot.made.append(self)
 
@@ -408,17 +408,17 @@ async def compare_api(pc_ids: list[str], web_ids: list[str], ws) -> tuple[int, i
 
 def main_compare() -> None:
     from mjcoach import SETTINGS_PATH, GAMES_DIR
-    from mjcoach.agents import MortalProcess
+    from mjcoach.miai import MiaiProcess
 
     assert str(SETTINGS_PATH).startswith(str(CHECK)) and str(GAMES_DIR).startswith(str(CHECK)), "置き場所が確認用でない"
     procs: list = []
-    orig_init = MortalProcess.__init__
+    orig_init = MiaiProcess.__init__
 
     def tracking_init(self, *a, **kw):
         orig_init(self, *a, **kw)
         procs.append(self)
 
-    MortalProcess.__init__ = tracking_init
+    MiaiProcess.__init__ = tracking_init
 
     t0 = time.perf_counter()
     total_msgs = total_bad = total_sleeps = total_hellos = 0
@@ -471,7 +471,7 @@ def main_compare() -> None:
             rec_bad += 1
             print(f"  .meta.json のずれ {pid} / {wid}")
     print(f"牌譜: {len(pc_ids)} 半荘ぶん（.json・.mjson・.meta.json）を比べて、ずれ {rec_bad} 件"
-          "（除いたもの: started_at・seconds・Mortal の meta の eval_time_ns）")
+          "（除いたもの: started_at・seconds・meta の eval_time_ns）")
 
     n_api, api_bad = loop.run_until_complete(compare_api(pc_ids, web_ids, last_ws))
     print(f"api: {n_api} 件を比べて、ずれ {api_bad} 件（一覧・1 件・全部の局 × reveal 0/1・範囲の外・無い id・おかしい id）")
@@ -534,8 +534,8 @@ def main_compare() -> None:
     if not ok_sleep:
         sc_bad += 1
 
-    alive = [p for p in procs if p.proc.poll() is None]
-    print(f"Mortal の子プロセス: 起こした {len(procs)} 個、残っている {len(alive)} 個")
+    alive = [p for p in procs if p.session is not None]
+    print(f"Miai の席: 作った {len(procs)} 個、閉じていない {len(alive)} 個")
     dt = time.perf_counter() - t0
     print()
     print(f"まとめ: 半荘 {len(GAMES)} 回 × 2（PC 版と Web 版）＋途中でやめる場面 {len(SCENARIOS)} 個＋Web だけ 1 個、{dt:.0f} 秒")
@@ -552,7 +552,7 @@ def main_compare() -> None:
 
 # ---------------------------------------------------------------- pure: 子プロセス・スレッドなし
 class TsumogiriBot:
-    """Mortal の代わり（Python だけ）: 相手は自分のツモをそのまま切る。コーチと、何もできない時は none。"""
+    """Miai の代わり（Python だけ）: 相手は自分のツモをそのまま切る。コーチと、何もできない時は none。"""
 
     def __init__(self, seat: int, role: str) -> None:
         self.seat, self.role, self.closed = seat, role, False

@@ -1,6 +1,6 @@
 # 麻雀コーチ
 
-麻雀 AI「Mortal」3 体と四人麻雀（半荘）を打ち、自分の打牌・鳴き・リーチが Mortal の判断と大きくズレた時に、
+麻雀 AI「Miai」3 体と四人麻雀（半荘）を打ち、自分の打牌・鳴き・リーチが Miai の判断と大きくズレた時に、
 その場で「推奨の手」と「理由」を教えてくれる練習ツールです。
 
 **スマホで開く: https://sasakihouse.github.io/mjcoach/**
@@ -10,6 +10,7 @@
 - 横向きの画面で使います（縦に持っても、横向きの画面で出ます）。
 - ルールは天鳳の段位戦に合わせています（四人麻雀・東南戦・喰いタンあり・赤あり）。
 - 無料・無保証です。
+- AI は nanomena さんの Miai Mahjong（https://riichi.miai.moe/ ）です。作者は、人と打つオンライン対局の最中の手助けに Miai を使わないよう求めています。このツールは AI 相手の練習用です。
 
 ## スマホに入れる（ホーム画面に置く）
 
@@ -38,12 +39,13 @@ AGPL-3.0 のため、スマホ版のページを作っているソースを全�
 |---|---|
 | `mjcoach\` | 卓（牌山・ツモ・鳴き・和了・点数・進行）、コーチ（悪手の判定）、理由の文（Python） |
 | `web\` | 画面（HTML・CSS・JavaScript）。牌の絵は `web\tiles\` |
-| `mobile\web\` | スマホ版でブラウザの中で動かす部分（ワーカー・推論・オフライン用のサービスワーカー） |
+| `mobile\web\` | スマホ版でブラウザの中で動かす部分（ワーカー・Miai の推論・オフライン用のサービスワーカー）。`mobile\web\mikiri\` は Mikiri を WebAssembly にした物 |
+| `mobile\mikiri\` | Mikiri（Miai の推論エンジン）を WebAssembly にする手順（`build.sh`）と、Mikiri のライセンス |
 | `mobile\py\` | ブラウザの中の Python（Pyodide）から Rust の部品を呼ぶつなぎ |
-| `mobile\mjcore\` | Mortal の `libriichi`（Rust）を WebAssembly にした物のソース。元との違いは `mobile\mjcore\NOTICE.md` |
-| `mobile\tools\export_onnx.py` | Mortal のモデル（PyTorch）をブラウザで動く形（ONNX）に変える手順 |
+| `mobile\mjcore\` | Mortal の `libriichi`（Rust。ルール・合法手・向聴数）を WebAssembly にした物のソース。元との違いは `mobile\mjcore\NOTICE.md` |
+| `mobile\tools\export_onnx.py` | （昔の）Mortal のモデルを ONNX にする手順。今は `mobile\tests\` の確かめでだけ使う |
 | `scripts\` | 作る・確かめるためのスクリプト |
-| `tests\` | 自動テスト（点数計算・進行・Mortal 同士の対局の記録との突き合わせ） |
+| `tests\` | 自動テスト（点数計算・進行・対局の記録との突き合わせ・Miai のつなぎ） |
 | `launcher\`・`起動.cmd` | Windows のパソコンで動かす版の起動用 |
 
 `gh-pages` ブランチが、配っているページそのもの（`scripts\build_mobile.py` が作った `dist\mobile\` の中身）です。
@@ -57,18 +59,20 @@ Windows の PowerShell で、このフォルダの中で動かします。パス
 
 | もの | 置き場所 | 出どころ |
 |---|---|---|
-| Mortal 本体 | `vendor\Mortal` | https://github.com/Equim-chan/Mortal （コミット `0cff2b52982be5b1163aa9a62fb01f03ce91e0d2`） |
-| モデル | `models\mortal-582500` | https://huggingface.co/Yuchen1457/mortal-582500 |
+| Mortal 本体（ルールの `libriichi` だけ使う） | `vendor\Mortal` | https://github.com/Equim-chan/Mortal （コミット `0cff2b52982be5b1163aa9a62fb01f03ce91e0d2`） |
+| Mikiri（PC 版） | `vendor\mikiri` | https://github.com/nanomena/mikiri/releases/tag/v2612 の `Mikiri-2612-win-x64.zip` から `libmikiri_c.dll`・`mikiri.json`・`LICENSE` |
+| Mikiri のソース（スマホ版を作る時だけ） | `vendor\mikiri-src` | `git clone --branch v2612 https://github.com/nanomena/mikiri` |
+| Miai のモデル | `models\miai-2612` | 同じリリースの `riichi-4p-2612.safetensors` と `MODEL-LICENSE.txt` |
 | 牌の絵の元 | `vendor\riichi-mahjong-tiles` | https://github.com/FluffyStuff/riichi-mahjong-tiles |
-| Python の環境 | `.venv` | Python 3.13、PyTorch（CPU 版）、mahjong 2.3.0、FastAPI、uvicorn、playwright ほか |
+| Python の環境 | `.venv` | Python 3.13、mahjong 2.3.0、FastAPI、uvicorn、playwright ほか（PyTorch は要らなくなった） |
+| Emscripten 7.0.5（スマホ版を作る時だけ） | | https://github.com/emscripten-core/emsdk |
 | Pyodide 314.0.8 | `_cache\mobile-spike\web\pyodide` | https://registry.npmjs.org/pyodide/-/pyodide-314.0.8.tgz |
-| onnxruntime-web 1.31.1 | `_cache\mobile-spike\web\package` | https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.31.1.tgz |
 
 スマホ版を作る手順:
 
 ```
 powershell -ExecutionPolicy Bypass -File mobile\mjcore\build.ps1     # mjcore.wasm（Rust → WebAssembly）
-python mobile\tools\export_onnx.py                                    # mortal.onnx（モデルを ONNX に。元と同じ答えかも確かめる）
+bash mobile/mikiri/build.sh                                           # mikiri.wasm（Mikiri → WebAssembly。WSL などの bash で）
 python scripts\build_mobile.py                                        # dist\mobile\ に配る形でまとめる
 python scripts\mobile_check.py                                        # PC 版と同じ結果になるかを確かめる
 python scripts\mobile_offline_check.py                                # 電波なしで半荘が打てるかを確かめる
@@ -76,22 +80,23 @@ python scripts\mobile_offline_check.py                                # 電波�
 
 足りないものがあると、`scripts\build_mobile.py` が「何が無いか」と「取り方」を出して止まります。
 
-Windows のパソコンで動かす版（Mortal を別のプログラムとして起こし、ブラウザの画面で打つ）は
-`python -m mjcoach.server` で起こします（`vendor\Mortal` の `libriichi` を cargo でビルドしておく必要があります）。
+Windows のパソコンで動かす版（Miai を同じプログラムの中で動かし、ブラウザの画面で打つ）は
+`python -m mjcoach.server` で起こします（`vendor\Mortal` の `libriichi` を cargo でビルドし、`vendor\mikiri` と `models\miai-2612` を置いておく必要があります）。
 
 ## ライセンス
 
 このリポジトリのソースは **AGPL-3.0-or-later** です（全文は `LICENSE`）。
-Mortal（AGPL-3.0-or-later）を組み込んで動くので、同じ条件にしています。
+ルールの部分に Mortal の `libriichi`（AGPL-3.0-or-later）を組み込んで動くので、同じ条件にしています。
+Miai のモデルは別のライセンス（Miai Model License 1.0）で、AGPL のソースとは別に、その条件で一緒に配っています。
 
 配っているページに入っているものと、それぞれのライセンス:
 
 | もの | 作者・出どころ | ライセンス |
 |---|---|---|
-| Mortal（`mjcore.wasm` の元） | Equim-chan https://github.com/Equim-chan/Mortal | AGPL-3.0-or-later |
-| モデル mortal-582500（`mortal.onnx` の元） | https://huggingface.co/Yuchen1457/mortal-582500 | AGPL-3.0 |
+| Miai のモデル riichi-4p-2612（Miai Mahjong by nanomena, https://riichi.miai.moe/ ） | Copyright (c) 2026 nanomena | Miai Model License 1.0（変更なしで同梱） |
+| Mikiri v2612（`mikiri.wasm` の元） | nanomena https://github.com/nanomena/mikiri | MIT |
+| Mortal の libriichi（`mjcore.wasm` の元） | Equim-chan https://github.com/Equim-chan/Mortal | AGPL-3.0-or-later |
 | Pyodide | https://pyodide.org | MPL-2.0（中の CPython は PSF License） |
-| onnxruntime-web | Microsoft https://github.com/microsoft/onnxruntime | MIT |
 | mahjong（点数計算） | https://github.com/MahjongRepository/mahjong | MIT |
 | 牌の絵 | FluffyStuff https://github.com/FluffyStuff/riichi-mahjong-tiles | CC0 |
 

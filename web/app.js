@@ -133,7 +133,7 @@ function sfx(name) {
 // ---------------------------------------------------------------- 通信
 // PC 版: サーバー（mjcoach\server.py）と WebSocket（/ws）と fetch（/api/...）。
 // スマホ単体版（配る形の index.html が window.MJ_LOCAL = true にする）: 同じ JSON を、ページの中のワーカー
-//   （mjworker.js。Python・Mortal・モデルを全部その中で動かす）と postMessage でやり取りする。
+//   （mjworker.js。Python・ルール・Miai を全部その中で動かす）と postMessage でやり取りする。
 //   違いはこの 3 つ（connect・send・apiGet）と、読み込みの表示（#conn と始める前の表示）だけ。
 const LOCAL = window.MJ_LOCAL === true;
 
@@ -255,7 +255,7 @@ function onMessage(m) {
       live.waiting = null; auto.win = auto.nocall = auto.tsumogiri = false; renderToggles();
       clearTimeout(kyokuEndTimer); clearWinFx();
       viewing = null; closeModal(); startVisible = true; $("#start-screen").hidden = false;
-      $("#start-screen h1").textContent = "Mortal を起動しています…";
+      $("#start-screen h1").textContent = "Miai を起動しています…";
       $("#btn-start").hidden = true; $("#start-note").textContent = "数秒かかります";
       render(); renderCoach(); break;
     case "snapshot":
@@ -414,7 +414,7 @@ function cur() { return viewing ? viewing.s : live.snapshot; }
 function relPos(seat, human) { const h = human === null || human === undefined ? 0 : human; return (seat - h + 4) % 4; }
 function posOf(s, seat) { return relPos(seat, s.human); }
 const REL_JA = ["あなた", "下家", "対面", "上家"];
-// 結果の表示に使う名前: 「あなた」／「対面（Mortal B）」。自分の席が無い牌譜は名前だけ
+// 結果の表示に使う名前: 「あなた」／「対面（Miai B）」。自分の席が無い牌譜は名前だけ
 function seatLabel(seat, human, names) {
   if (human === null || human === undefined) return names[seat];
   const rel = relPos(seat, human);
@@ -821,7 +821,7 @@ function factsTable(r) {
 function reviewCard(r, opts = {}) {
   const card = el("div", "card " + (r.bad ? "bad" : r.same ? "ok" : ""));
   const v = el("div", "verdict");
-  if (r.same) v.append(el("span", "tag ok", "一致"), el("span", "", "Mortal と同じ手"));
+  if (r.same) v.append(el("span", "tag ok", "一致"), el("span", "", "Miai と同じ手"));
   else if (r.bad) v.append(el("span", "tag bad", "悪手"), el("span", "", `評価値の差 ${r.diff.toFixed(2)}`));
   else v.append(el("span", "tag minor", "微差"), el("span", "", `評価値の差 ${r.diff.toFixed(2)}（指摘なし）`));
   card.append(v);
@@ -870,7 +870,7 @@ function renderCoach() {
   } else if (live.lastReview) {
     box.append(reviewCard(live.lastReview, { withOk: live.waiting === "review" }));
   } else {
-    box.append(el("p", "muted", "自分が打つと、ここに Mortal の評価が出ます。"));
+    box.append(el("p", "muted", "自分が打つと、ここに Miai の評価が出ます。"));
   }
   const list = $("#flag-list"); list.replaceChildren();
   $("#flag-title").hidden = live.flagged.length === 0;
@@ -892,7 +892,7 @@ function renderHint() {
   const p = live.prompt;
   if (!p || !p.hint || viewing) { box.hidden = true; return; }
   box.hidden = false; box.replaceChildren();
-  box.append(el("div", "small muted", "ヒント（Mortal の推奨）"));
+  box.append(el("div", "small muted", "ヒント（Miai の推奨）"));
   box.append(actEl(p.hint.best));
 }
 
@@ -1042,7 +1042,7 @@ function showGameEnd(m) {
   const rv = m.reviews || [];
   const bad = rv.filter((r) => r.bad);
   const same = rv.filter((r) => r.same).length;
-  box.append(el("p", "", `自分の判断 ${rv.length} 回のうち、Mortal と一致 ${same} 回（${rv.length ? Math.round(same * 100 / rv.length) : 0}%）、悪手の指摘 ${bad.length} 回。`));
+  box.append(el("p", "", `自分の判断 ${rv.length} 回のうち、Miai と一致 ${same} 回（${rv.length ? Math.round(same * 100 / rv.length) : 0}%）、悪手の指摘 ${bad.length} 回。`));
   if (bad.length) {
     box.append(el("h3", "", "指摘された手（評価値の差が大きい順）"));
     [...bad].sort((a, b) => b.diff - a.diff).forEach((r) => box.append(reviewCard(r, {})));

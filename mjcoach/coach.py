@@ -1,4 +1,6 @@
-"""コーチ: 自分の席の視点で同じ通知を流した Mortal の評価値から、自分の手を採点する。
+"""コーチ: 自分の席の視点で同じ通知を流した Miai の評価値から、自分の手を採点する。
+
+返事の形は Mortal のレビュー用モードと同じ（Miai の答えを mjcoach/miai.py がこの形に直す）。
 
 評価値の読み方は Mortal 本体（libriichi/src/agent/mortal.rs の gen_meta）と
 mjai-reviewer（src/review/mortal.rs）で確かめた通り:
@@ -125,7 +127,7 @@ def _find(cands: list[dict], action: dict) -> dict | None:
 def evaluate(legal: dict, coach_reply: dict, actual: dict, threshold: float) -> dict | None:
     """自分の手 actual を採点する。
 
-    戻り値: actual（自分の手）、best（Mortal の推奨）、diff（評価値の差）、bad（閾値以上か）、
+    戻り値: actual（自分の手）、best（Miai の推奨）、diff（評価値の差）、bad（閾値以上か）、
     candidates（全部の候補、評価値の高い順）。コーチの評価が無い場面は None。
     """
     meta = coach_reply.get("meta")

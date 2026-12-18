@@ -66,7 +66,7 @@ def make_icons(out: Path) -> list[str]:
 def write_manifest(out: Path) -> None:
     manifest = {
         "name": APP_NAME, "short_name": APP_NAME, "lang": "ja",
-        "description": "麻雀 AI「Mortal」3 体と打ち、判断がズレたらその場で指摘する練習ツール",
+        "description": "麻雀 AI「Miai」3 体と打ち、判断がズレたらその場で指摘する練習ツール",
         "start_url": "./", "scope": "./",
         "display": "fullscreen", "display_override": ["fullscreen", "standalone"],
         "orientation": "landscape",

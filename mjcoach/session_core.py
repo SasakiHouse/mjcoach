@@ -29,7 +29,7 @@ DEFAULT_DELAY = 0.2          # DELAYS に無い通知
 FORCED_DISCARD_DELAY = 0.6   # リーチ後にツモ切りしかできない時、聞かずに切る前の間（× speed）
 
 HUMAN_NAME = "あなた"
-OPPONENT_NAMES = ("Mortal A", "Mortal B", "Mortal C")
+OPPONENT_NAMES = ("Miai A", "Miai B", "Miai C")
 NOTICE_CANNOT = {"t": "notice", "text": "その手はできません"}
 
 
@@ -42,7 +42,7 @@ def pick_seat(setting, seed: int | None = None) -> int:
 
 
 def seat_names(human_seat: int) -> list[str]:
-    """4 席の名前。自分は「あなた」、相手は席の順に Mortal A・B・C。"""
+    """4 席の名前。自分は「あなた」、相手は席の順に Miai A・B・C。"""
     out: list[str] = []
     n = 0
     for s in range(4):

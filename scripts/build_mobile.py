@@ -5,14 +5,14 @@
 確かめる: python scripts\\mobile_check.py   （127.0.0.1 で配って、窓なしの Edge で半荘を打つ）
 
 dist\\mobile\\ はふつうの静的なファイルだけ。HTTPS の置き場所にそのまま置けば動く（COOP/COEP などの特別な
-ヘッダーは要らない。onnxruntime-web は 1 スレッドで動かす）。中身:
+ヘッダーは要らない。Miai の推論エンジン Mikiri は 1 スレッドで動かす）。中身:
   index.html          web\\index.html に <script>window.MJ_LOCAL = true</script> を足した物（web\\index.html は変えない）
   app.js style.css phone.css phone.js icon.png tiles\\   画面（web\\ のまま。牌の絵は使う 37 枚だけ）
-  mjworker.js mjcore.js mjcore.wasm mjinfer.js           ワーカー・Mortal のルールと打ち手・推論（mobile\\web\\）
-  mortal.onnx         Mortal のモデル（ONNX）
+  mjworker.js mjcore.js mjcore.wasm mjmiai.js mjmiai_worker.js   ワーカー・Mortal のルール（libriichi）・Miai（mobile\\web\\）
+  mikiri\\            Miai の推論エンジン Mikiri v2612 の WebAssembly 版（mobile\\web\\mikiri\\。作り方は mobile\\mikiri\\build.sh）
+  miai\\              Miai の重み riichi-4p-2612.safetensors と MODEL-LICENSE.txt（Miai Model License 1.0）
   mjapp.zip           Python の中身: mjcoach のうち要る物・mahjong（PyPI）・libriichi の代わり・mjglue.py
   pyodide\\            Pyodide 314.0.8 の要る物だけ（.mjs は .js に名前を変える）
-  ort\\                onnxruntime-web 1.31.1 の要る物だけ（同じく .mjs は .js に）
   licenses\\           ライセンスの全文と、入れた物の出どころ（お知らせ.txt）
   mjoffline.js sw.js manifest.webmanifest icon-*.png    ホーム画面に置けて、オフラインでも開けるようにする物
                       （部品は scripts\\mobile_pwa.py。sw.js はファイルの一覧と版を埋めて、いちばん最後に書き出す）
@@ -27,6 +27,7 @@ dist\\mobile\\ はふつうの静的なファイルだけ。HTTPS の置き場�
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import shutil
 import sys
@@ -40,28 +41,30 @@ import mobile_pwa  # noqa: E402
 PROJ = Path(__file__).resolve().parents[1]
 OUT = PROJ / "dist" / "mobile"
 SPIKE = PROJ / "_cache" / "mobile-spike" / "web"
-ORT_DIST = SPIKE / "package" / "dist"
 PYODIDE = SPIKE / "pyodide"
-MODEL = SPIKE / "mortal.onnx"
+# Miai の重みと、そのライセンス（README.md の出どころの表。https://github.com/nanomena/mikiri/releases/tag/v2612）
+MIAI_DIR = PROJ / "models" / "miai-2612"
+MODEL = MIAI_DIR / "riichi-4p-2612.safetensors"
+MODEL_LICENSE = MIAI_DIR / "MODEL-LICENSE.txt"
+MODEL_SHA256 = "00c647edef44bccef45b5df36ee5f2181fc6070bd26253968461dcb3892bae04"
 SITE = PROJ / ".venv" / "Lib" / "site-packages"
 
 PYODIDE_VERSION = "314.0.8"
-ORT_VERSION = "1.31.1"
 
 # ソースの置き場所（AGPL のため、使う人がソースを手に入れられる所）。決まったらここを書き換える（ここ 1 か所だけ）
 SOURCE_URL = "https://github.com/SasakiHouse/mjcoach"
 
 # ワーカーの中の Python が使う mjcoach のモジュール（websession が読み込む物。agents・server・llm・replay・review_log は使わない）
-MJCOACH = ["__init__", "coach", "facts", "game", "kyoku", "legal", "scoring", "session_core", "settings", "table",
-           "tiles", "view", "websession"]
+MJCOACH = ["__init__", "coach", "facts", "game", "kyoku", "legal", "miai", "scoring", "session_core", "settings",
+           "table", "tiles", "view", "websession"]
 WEB = ["app.js", "style.css", "phone.css", "phone.js", "icon.png"]
-MOBILE_WEB = ["mjworker.js", "mjcore.js", "mjcore.wasm", "mjinfer.js", "mjoffline.js"]
+MOBILE_WEB = ["mjworker.js", "mjcore.js", "mjcore.wasm", "mjmiai.js", "mjmiai_worker.js", "mjoffline.js"]
+# Mikiri の WebAssembly 版（mobile\\web\\mikiri\\ → mikiri\\。mikiri.js が同じフォルダの mikiri.wasm・mikiri.json を読む）
+MIKIRI_FILES = ["mikiri.js", "mikiri.wasm", "mikiri.json"]
 # (元の名前, 置く名前)
 PYODIDE_FILES = [("pyodide.mjs", "pyodide.esm.js"), ("pyodide.asm.mjs", "pyodide.asm.js"),
                  ("pyodide.asm.wasm", "pyodide.asm.wasm"), ("python_stdlib.zip", "python_stdlib.zip"),
                  ("pyodide-lock.json", "pyodide-lock.json")]
-ORT_FILES = [("ort.wasm.min.mjs", "ort.wasm.min.js"), ("ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.js"),
-             ("ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.wasm")]
 # 画面が使う牌の絵（app.js の tileFile と同じ名前。Back・Blank・Front は使っていない）
 TILES = ([f"{s}{n}" for s in ("Man", "Pin", "Sou") for n in range(1, 10)] + [f"{s}5-Dora" for s in ("Man", "Pin", "Sou")]
          + ["Ton", "Nan", "Shaa", "Pei", "Haku", "Hatsu", "Chun"])
@@ -82,23 +85,21 @@ def log(msg: str) -> None:
 # ---------------------------------------------------------------- 元のファイル
 def check_sources() -> None:
     missing: list[tuple[str, str]] = []
-    how_model = ("Mortal のモデルを ONNX にした物。作り方: _cache\\mobile-spike\\venv\\Scripts\\python.exe "
-                 "mobile\\tools\\export_onnx.py（torch・onnx・onnxruntime が入った Python で。"
-                 "models\\mortal-582500\\mortal_582500.pth から作り、元と同じ答えかも確かめる）")
-    how_ort = (f"npm の onnxruntime-web {ORT_VERSION} の tgz "
-               f"（https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-{ORT_VERSION}.tgz）を落として "
-               "_cache\\mobile-spike\\web\\ に展開（package\\dist\\ ができる）")
+    how_model = ("https://github.com/nanomena/mikiri/releases/tag/v2612 から riichi-4p-2612.safetensors と "
+                 "MODEL-LICENSE.txt を落として models\\miai-2612\\ に置く（README.md の「Miai の取り方」）")
     how_pyodide = (f"npm の pyodide {PYODIDE_VERSION} の tgz "
                    f"（https://registry.npmjs.org/pyodide/-/pyodide-{PYODIDE_VERSION}.tgz。_cache\\mobile-spike\\dl に"
                    "落とした物がある）を展開して、package\\ の中身を _cache\\mobile-spike\\web\\pyodide\\ に置く")
     for name, _ in PYODIDE_FILES:
         if not (PYODIDE / name).exists():
             missing.append((str(PYODIDE / name), how_pyodide))
-    for name, _ in ORT_FILES:
-        if not (ORT_DIST / name).exists():
-            missing.append((str(ORT_DIST / name), how_ort))
-    if not MODEL.exists():
-        missing.append((str(MODEL), how_model))
+    for p in (MODEL, MODEL_LICENSE):
+        if not p.exists():
+            missing.append((str(p), how_model))
+    for name in MIKIRI_FILES + ["LICENSE"]:
+        p = PROJ / "mobile" / "web" / "mikiri" / name if name != "LICENSE" else PROJ / "mobile" / "mikiri" / "LICENSE"
+        if not p.exists():
+            missing.append((str(p), "リポジトリにあるはずの物（作り直すなら mobile\\mikiri\\build.sh）"))
     for name in MOBILE_WEB:
         p = PROJ / "mobile" / "web" / name
         if not p.exists():
@@ -130,11 +131,13 @@ def check_sources() -> None:
     # 版を確かめる（違う版を入れた時に気付くように）
     pv = json.loads((PYODIDE / "package.json").read_text(encoding="utf-8")).get("version") \
         if (PYODIDE / "package.json").exists() else None
-    ov = json.loads((ORT_DIST.parent / "package.json").read_text(encoding="utf-8")).get("version") \
-        if (ORT_DIST.parent / "package.json").exists() else None
-    if pv != PYODIDE_VERSION or ov != ORT_VERSION:
-        log(f"版が違います: Pyodide {pv}（{PYODIDE_VERSION} のはず）・onnxruntime-web {ov}（{ORT_VERSION} のはず）。"
-            "新しい版を使うなら、このファイルの PYODIDE_VERSION・ORT_VERSION と mjworker.js を見直してから")
+    if pv != PYODIDE_VERSION:
+        log(f"版が違います: Pyodide {pv}（{PYODIDE_VERSION} のはず）。"
+            "新しい版を使うなら、このファイルの PYODIDE_VERSION と mjworker.js を見直してから")
+        sys.exit(1)
+    digest = hashlib.sha256(MODEL.read_bytes()).hexdigest()
+    if digest != MODEL_SHA256:
+        log(f"Miai の重みが v2612 の物と違います（sha256 {digest}）。{how_model}")
         sys.exit(1)
 
 
@@ -213,59 +216,48 @@ def python_license() -> str | None:
     return base.read_text(encoding="utf-8", errors="replace") if base.exists() else None
 
 
-MIT_ORT = """\
-MIT License
-
-Copyright (c) Microsoft Corporation. All rights reserved.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-"""
-
 NOTICE = """\
 このページ（麻雀コーチのスマホ版）に入っているものと、それぞれのライセンス
 
 ■ このページ全体
-麻雀 AI「Mortal」（AGPL-3.0-or-later）を組み込んで動きます。
-そのため、使う人は AGPL-3.0 の条件で、このページを使い、直し、ほかの人に渡すことができます。
+ルールの判定に Mortal の libriichi（AGPL-3.0-or-later）を組み込んで動きます。
+そのため、使う人は AGPL-3.0 の条件で、このページのプログラムを使い、直し、ほかの人に渡すことができます。
+ただし、麻雀 AI「Miai」の重み（miai\\riichi-4p-2612.safetensors）だけは AGPL ではなく、
+Miai Model License 1.0（miai\\MODEL-LICENSE.txt）の条件で配っています。
 無保証です。
 
 ■ ソースコード
 {source_url}
   - 卓・コーチ・理由（Python）: mjcoach\\（このページでは mjapp.zip に入れて、ブラウザの中の Python で動かす）
   - 画面: web\\（このページの app.js・style.css・phone.css・phone.js・index.html はそのまま読めます）
-  - ブラウザの中で動かす部分: mobile\\web\\（mjworker.js・mjcore.js・mjinfer.js。このページにも同じ物）、
+  - ブラウザの中で動かす部分: mobile\\web\\（mjworker.js・mjcore.js・mjmiai.js。このページにも同じ物）、
     mobile\\py\\（mjglue.py と libriichi の代わり）
-  - Mortal のルールと打ち手（mjcore.wasm）の Rust のソース: mobile\\mjcore\\（作り方は mobile\\mjcore\\build.ps1、
+  - Mortal のルール（mjcore.wasm）の Rust のソース: mobile\\mjcore\\（作り方は mobile\\mjcore\\build.ps1、
     元のコードとの違いは mobile\\mjcore\\NOTICE.md）
+  - Mikiri の WebAssembly 版（mikiri\\）の作り方: mobile\\mikiri\\build.sh
   - 配る形にまとめる手順: scripts\\build_mobile.py
+
+■ 麻雀 AI「Miai」（対戦相手とコーチ）
+  Miai Mahjong by nanomena    https://riichi.miai.moe/
+  重み: riichi-4p-2612.safetensors（四人麻雀用、v2612。https://github.com/nanomena/mikiri/releases/tag/v2612）
+  ライセンス: Miai Model License 1.0（miai\\MODEL-LICENSE.txt。licenses\\Miai-MODEL-LICENSE.txt も同じ物）
+  Copyright (c) 2026 nanomena
+  重みは中身を変えずにそのまま入れています（sha256 {model_sha256}）。
+  作者は、人どうしのオンライン対局の最中にリアルタイムの補助として使わないよう求めています。
+  このページは、ボット相手の練習と、終わった対局の振り返りにだけ Miai を使います。
+
+■ Mikiri v2612（Miai の推論エンジン。mikiri\\）
+  https://github.com/nanomena/mikiri
+  ライセンス: MIT（licenses\\Mikiri-LICENSE.txt）
+  bindings\\web を Emscripten でビルドした物です（コードは変えていません。mikiri.mjs → mikiri.js に名前だけ変更）。
 
 ■ Mortal（mjcore.wasm の元）
   作者: Equim-chan    https://github.com/Equim-chan/Mortal
   コミット: {commit}
   ライセンス: AGPL-3.0-or-later（licenses\\AGPL-3.0.txt）
   mjcore.wasm は、Mortal の libriichi（Rust）を Python との受け渡し（pyo3）なしで WebAssembly にした物です。
-  判定・数え方・局面の数字・手の選び方は元のコードのままです（違いは mobile\\mjcore\\NOTICE.md）。
-
-■ モデル（mortal.onnx）
-  元: mortal-582500    https://huggingface.co/Yuchen1457/mortal-582500
-  ライセンス: AGPL-3.0-or-later（licenses\\mortal-582500-README.md、licenses\\AGPL-3.0.txt）
-  元のモデル（PyTorch）を ONNX の形に変えた物です（中の数は同じ。変え方は torch.onnx.export、opset 18）。
+  判定・数え方・局面の数字は元のコードのままです（違いは mobile\\mjcore\\NOTICE.md）。
+  このページでは、合法手・シャンテン数などのルールの判定にだけ使います（Mortal のモデルは入っていません）。
 
 ■ Pyodide {pyodide_version}（ブラウザの中の Python。pyodide\\）
   https://github.com/pyodide/pyodide
@@ -274,12 +266,6 @@ NOTICE = """\
   中に入っている Python {cpython}（CPython）の標準ライブラリ: PSF License（licenses\\Python-LICENSE.txt）
   pyodide.asm.wasm には、CPython が使う小さなライブラリ（圧縮などの C のライブラリ）も入っています。
   それぞれのライセンスは Pyodide と CPython のリポジトリにあります。
-
-■ onnxruntime-web {ort_version}（モデルの推論。ort\\）
-  https://github.com/microsoft/onnxruntime
-  ライセンス: MIT（licenses\\onnxruntime-LICENSE.txt）
-  中身は変えていません。ファイルの名前だけ変えています（.mjs → .js）。
-  中に入っているほかのライブラリのお知らせは、onnxruntime のリポジトリの ThirdPartyNotices.txt にあります。
 
 ■ mahjong {mahjong_version}（点数とシャンテン数の計算。mjapp.zip の mahjong\\）
   https://github.com/MahjongRepository/mahjong
@@ -297,11 +283,8 @@ def make_licenses() -> list[str]:
     notes: list[str] = []
     copy(PROJ / "vendor" / "Mortal" / "LICENSE", lic / "AGPL-3.0.txt")
     copy(PROJ / "vendor" / "riichi-mahjong-tiles" / "LICENSE.md", lic / "riichi-mahjong-tiles-LICENSE.md")
-    readme = PROJ / "models" / "mortal-582500" / "README.md"
-    if readme.exists():
-        copy(readme, lic / "mortal-582500-README.md")
-    else:
-        notes.append("models\\mortal-582500\\README.md が無いので、モデルの README を入れていない")
+    copy(MODEL_LICENSE, lic / "Miai-MODEL-LICENSE.txt")
+    copy(PROJ / "mobile" / "mikiri" / "LICENSE", lic / "Mikiri-LICENSE.txt")
     mj_dist = sorted(SITE.glob("mahjong-*.dist-info"))
     mj_version = mj_dist[-1].name.removesuffix(".dist-info").split("-")[1] if mj_dist else "?"
     mj_lic = [p for d in mj_dist for p in d.glob("licenses/*") if p.is_file()]
@@ -321,9 +304,8 @@ def make_licenses() -> list[str]:
                   "PSF License Version 2。版ごとの全文は https://docs.python.org/3/license.html）\n\n" + pyl)
     else:
         notes.append("Python の LICENSE.txt が見つからない")
-    text_file(lic / "onnxruntime-LICENSE.txt", MIT_ORT)
     text_file(lic / "お知らせ.txt", NOTICE.format(
-        source_url=SOURCE_URL, commit=mortal_commit(), pyodide_version=PYODIDE_VERSION, ort_version=ORT_VERSION,
+        source_url=SOURCE_URL, commit=mortal_commit(), pyodide_version=PYODIDE_VERSION, model_sha256=MODEL_SHA256,
         cpython=pyodide_python(), mahjong_version=mj_version))
     return notes
 
@@ -370,9 +352,11 @@ def main() -> None:
         copy(PROJ / "mobile" / "web" / name, OUT / name)
     for src, dst in PYODIDE_FILES:
         copy(PYODIDE / src, OUT / "pyodide" / dst)
-    for src, dst in ORT_FILES:
-        copy(ORT_DIST / src, OUT / "ort" / dst)
-    copy(MODEL, OUT / "mortal.onnx")
+    for name in MIKIRI_FILES:
+        copy(PROJ / "mobile" / "web" / "mikiri" / name, OUT / "mikiri" / name)
+    # 重みと、そのライセンス（Miai Model License 1.0 は、重みを配る時にライセンスの写しを付けることを求める）
+    copy(MODEL, OUT / "miai" / MODEL.name)
+    copy(MODEL_LICENSE, OUT / "miai" / "MODEL-LICENSE.txt")
     n = make_app_zip()
     notes = make_licenses()
     mobile_pwa.make_icons(OUT)

@@ -1,9 +1,9 @@
-"""M1 の確認: Mortal 4 体を、こちらの卓エンジンで対局させる（画面なし）。
+"""M1 の確認: Miai 4 体を、こちらの卓エンジンで対局させる（画面なし）。
 
 使い方:  python scripts\\m1_selfplay.py [半荘の数=4] [同時に回す数=4] [最初の種=1000]
 
-  - 4 体とも子プロセス。Mjai の JSON を標準入出力でやり取りする
-  - 毎回の通知で、Mortal の合法手（mask_bits）と卓の合法手が一致するか突き合わせる（strict）
+  - 4 体とも Miai（Mikiri の C ABI。重みはプロセスごとに 1 つ読む）
+  - 毎回の通知で、Miai の返事に付けた合法手（mask_bits）と卓の合法手が一致するか突き合わせる（strict）
   - 牌譜は logs\\selfplay\\ に保存する（.json と .mjson）
 """
 from __future__ import annotations
@@ -19,10 +19,10 @@ sys.path.insert(0, str(PROJ))
 
 
 def play_one(seed: int, threads: int) -> dict:
-    from mjcoach.agents import MortalAgent
+    from mjcoach.agents import MiaiAgent
     from mjcoach.game import Game, save_record
 
-    agents = [MortalAgent(f"Mortal{i}", threads=threads) for i in range(4)]
+    agents = [MiaiAgent(f"Miai{i}") for i in range(4)]
     rec = Game(agents, seed=seed, strict=True).run()
     path = save_record(rec, PROJ / "logs" / "selfplay", stem=f"selfplay_{seed}")
     out = {"seed": seed, "path": str(path), "seconds": rec["seconds"], "final_scores": rec["final_scores"],
@@ -69,7 +69,7 @@ def main() -> None:
     dt = time.perf_counter() - t0
     print()
     print(f"{total['半荘']} 半荘を完走（失敗 {failed}）、全体で {dt:.0f} 秒")
-    print(f"  局 {total['局']}、通知 {total['通知']}、Mortal の判断 {total['判断']}、合法手の突き合わせ {total['合法手の突き合わせ']} 回（全部一致）")
+    print(f"  局 {total['局']}、通知 {total['通知']}、Miai の判断 {total['判断']}、合法手の突き合わせ {total['合法手の突き合わせ']} 回（全部一致）")
     print("  結果:", dict(results))
     print("  役:", ", ".join(f"{k} {v}" for k, v in yaku.most_common()))
     if failed:
