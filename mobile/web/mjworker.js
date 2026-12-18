@@ -198,6 +198,7 @@ function statsBody() {
 
 function makeHost(miai) {
   const bots = new Map();   // id → role
+  const failed = new Map(); // id → 待たずに渡した通知（bot_push）で起きたエラー。次の bot_react で投げる
   return {
     post_msg: (text) => post({ t: "msg", data: String(text) }),
     post_api: (id, status, body) => post({ t: "api", id, status, body: String(body) }),
@@ -210,12 +211,26 @@ function makeHost(miai) {
     bot_free: (id) => {
       if (!bots.has(id)) return;
       bots.delete(id);
+      failed.delete(id);
       miai.sessionFree(id);
+    },
+    // その席が何もできない通知は、答えを待たずに渡す（Miai の中の局面だけ進める）。
+    // 席ごとのワーカーは届いた順に計算するので、次の bot_react の答えはこれを全部読んだ後の物になる
+    bot_push: (id, eventJson) => {
+      const role = bots.get(id);
+      if (role === undefined) return;
+      const t0 = performance.now();
+      // 順位の見込み（コーチだけ）も要らない。出さなくても局面の進み方（以後の答え）は同じ
+      Promise.resolve(miai.feed(id, String(eventJson), false)).then(
+        () => note(role + "_bg", performance.now() - t0),
+        (e) => { if (bots.has(id) && !failed.has(id)) failed.set(id, e); },
+      );
     },
     // 席ごとのワーカーで計算する（mjmiai.js）。Python は 4 席ぶんを同時に await する
     bot_react: async (id, eventJson) => {
       const role = bots.get(id);
       if (role === undefined) return "{}";   // 閉じたボット。答えはもう使われない
+      if (failed.has(id)) throw failed.get(id);
       const t0 = performance.now();
       try {
         const text = await miai.feed(id, String(eventJson));

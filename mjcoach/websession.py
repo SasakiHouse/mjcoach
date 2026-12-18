@@ -221,8 +221,15 @@ class WebSession:
         try:
             ev, legals = next(gen)
             while True:
-                await self._on_event(ev, game.view, game.step_kyoku)
-                replies = list(await asyncio.gather(*(_maybe_await(bots[s].react(mask_event(ev, s))) for s in range(4))))
+                # 4 体の計算は、画面に出す前の間（_on_event の sleep）と同時に進める。順番に足さない
+                react = asyncio.ensure_future(
+                    asyncio.gather(*(_maybe_await(bots[s].react(mask_event(ev, s))) for s in range(4))))
+                try:
+                    await self._on_event(ev, game.view, game.step_kyoku)
+                except BaseException:
+                    react.cancel()
+                    raise
+                replies = list(await react)
                 coach_reply = replies[seat]
                 replies[seat] = NONE if legals[seat] is None else await self._human_turn(legals[seat], coach_reply)
                 ev, legals = gen.send(replies)
