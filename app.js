@@ -133,7 +133,7 @@ function sfx(name) {
 // ---------------------------------------------------------------- 通信
 // PC 版: サーバー（mjcoach\server.py）と WebSocket（/ws）と fetch（/api/...）。
 // スマホ単体版（配る形の index.html が window.MJ_LOCAL = true にする）: 同じ JSON を、ページの中のワーカー
-//   （mjworker.js。Python・Mortal・モデルを全部その中で動かす）と postMessage でやり取りする。
+//   （mjworker.js。Python・ルール・Miai を全部その中で動かす）と postMessage でやり取りする。
 //   違いはこの 3 つ（connect・send・apiGet）と、読み込みの表示（#conn と始める前の表示）だけ。
 const LOCAL = window.MJ_LOCAL === true;
 
@@ -247,15 +247,15 @@ function localFatal(text, stopped) {
 function onMessage(m) {
   switch (m.t) {
     case "hello":
-      settings = m.settings; applySettingsToForm(); restore(m.state); break;
+      settings = m.settings; applySettingsToForm(); renderToggles(); restore(m.state); break;
     case "settings":
-      settings = m.settings; applySettingsToForm(); break;
+      settings = m.settings; applySettingsToForm(); renderToggles(); render(); renderHint(); break;
     case "starting":
       live.phase = "starting"; live.snapshot = null; live.prompt = null; live.flagged = []; live.lastReview = null; live.gameEnd = null;
       live.waiting = null; auto.win = auto.nocall = auto.tsumogiri = false; renderToggles();
       clearTimeout(kyokuEndTimer); clearWinFx();
       viewing = null; closeModal(); startVisible = true; $("#start-screen").hidden = false;
-      $("#start-screen h1").textContent = "Mortal を起動しています…";
+      $("#start-screen h1").textContent = "Miai を起動しています…";
       $("#btn-start").hidden = true; $("#start-note").textContent = "数秒かかります";
       render(); renderCoach(); break;
     case "snapshot":
@@ -414,7 +414,7 @@ function cur() { return viewing ? viewing.s : live.snapshot; }
 function relPos(seat, human) { const h = human === null || human === undefined ? 0 : human; return (seat - h + 4) % 4; }
 function posOf(s, seat) { return relPos(seat, s.human); }
 const REL_JA = ["あなた", "下家", "対面", "上家"];
-// 結果の表示に使う名前: 「あなた」／「対面（Mortal B）」。自分の席が無い牌譜は名前だけ
+// 結果の表示に使う名前: 「あなた」／「対面（Miai B）」。自分の席が無い牌譜は名前だけ
 function seatLabel(seat, human, names) {
   if (human === null || human === undefined) return names[seat];
   const rel = relPos(seat, human);
@@ -661,7 +661,6 @@ function renderMySeat(s, p, ev) {
   const prompt = viewing ? null : live.prompt;
   if (p.tiles) {
     const allowed = prompt ? new Set(riichiMode ? prompt.legal.riichi_discards : prompt.legal.discards) : null;
-    const hintPai = prompt && prompt.hint && prompt.hint.best.kind === "dahai" ? prompt.hint.best.tiles[0] : null;
     let i = 0;
     const add = (pai, isTsumo) => {
       const t = tileEl(pai, isTsumo ? "tsumo" : "");
@@ -672,18 +671,36 @@ function renderMySeat(s, p, ev) {
         if (allowed.has(pai)) { t.classList.add("can"); t.addEventListener("click", () => onTileClick(pai, isTsumo)); }
         else if (allowed.size) t.classList.add("cannot");
       }
-      if (hintPai && pai === hintPai) t.classList.add("hint");
       t.addEventListener("mouseenter", () => onTileHover(pai, true));
       t.addEventListener("mouseleave", () => onTileHover(pai, false));
       hand.append(t);
     };
     p.tiles.forEach((pai) => add(pai, false));
     if (p.tsumo) add(p.tsumo, true);
+    if (assistOn() && prompt && prompt.hint) markAssist(hand, prompt.hint, allowed);
   } else {
     for (let i = 0; i < p.count; i++) hand.append(tileEl("back"));
   }
   row.append(hand);
   if (p.melds.length) row.append(meldsEl(p, ev));
+}
+
+// アシスト（左下のボタン = 設定の「ヒント」）: 切る牌のおすすめを手牌の上に出す。
+// 第一候補は 🔻 と光、第二・第三候補は控えめな ▼。切れない牌（リーチの宣言牌に選べない牌など）は飛ばす
+const assistOn = () => !!(settings && settings.hint);
+function markAssist(hand, hint, allowed) {
+  const ranked = (hint.discards || []).map((c) => c.tiles[0]).filter((pai) => !allowed || allowed.has(pai)).slice(0, 3);
+  const tiles = [...hand.querySelectorAll(".tile[data-pai]")];
+  const used = new Set();
+  ranked.forEach((pai, r) => {
+    // 同じ牌が何枚かある時は、ツモ牌を優先し、無ければ右端の 1 枚に付ける
+    const same = tiles.filter((t) => t.dataset.pai === pai && !used.has(t));
+    const t = same.find((x) => x.classList.contains("tsumo")) || same[same.length - 1];
+    if (!t) return;
+    used.add(t);
+    if (r === 0) t.classList.add("hint");
+    t.append(el("span", r === 0 ? "assist first" : "assist", r === 0 ? "🔻" : "▼"));
+  });
 }
 
 // 手牌にマウスを乗せた時: 卓の同じ牌を光らせ、切るとテンパイなら待ちを出す
@@ -768,7 +785,8 @@ function tryAuto(p) {
   }, 320);
 }
 function renderToggles() {
-  $$("#toggles button").forEach((b) => b.classList.toggle("on", !!auto[b.dataset.auto]));
+  $$("#toggles button[data-auto]").forEach((b) => b.classList.toggle("on", !!auto[b.dataset.auto]));
+  $("#btn-assist").classList.toggle("on", assistOn());
 }
 
 // ---------------------------------------------------------------- コーチの欄
@@ -821,7 +839,7 @@ function factsTable(r) {
 function reviewCard(r, opts = {}) {
   const card = el("div", "card " + (r.bad ? "bad" : r.same ? "ok" : ""));
   const v = el("div", "verdict");
-  if (r.same) v.append(el("span", "tag ok", "一致"), el("span", "", "Mortal と同じ手"));
+  if (r.same) v.append(el("span", "tag ok", "一致"), el("span", "", "Miai と同じ手"));
   else if (r.bad) v.append(el("span", "tag bad", "悪手"), el("span", "", `評価値の差 ${r.diff.toFixed(2)}`));
   else v.append(el("span", "tag minor", "微差"), el("span", "", `評価値の差 ${r.diff.toFixed(2)}（指摘なし）`));
   card.append(v);
@@ -870,7 +888,7 @@ function renderCoach() {
   } else if (live.lastReview) {
     box.append(reviewCard(live.lastReview, { withOk: live.waiting === "review" }));
   } else {
-    box.append(el("p", "muted", "自分が打つと、ここに Mortal の評価が出ます。"));
+    box.append(el("p", "muted", "自分が打つと、ここに Miai の評価が出ます。"));
   }
   const list = $("#flag-list"); list.replaceChildren();
   $("#flag-title").hidden = live.flagged.length === 0;
@@ -890,9 +908,9 @@ function flagItem(r, onClick) {
 function renderHint() {
   const box = $("#hint-box");
   const p = live.prompt;
-  if (!p || !p.hint || viewing) { box.hidden = true; return; }
+  if (!p || !p.hint || viewing || !assistOn()) { box.hidden = true; return; }
   box.hidden = false; box.replaceChildren();
-  box.append(el("div", "small muted", "ヒント（Mortal の推奨）"));
+  box.append(el("div", "small muted", "ヒント（Miai の推奨）"));
   box.append(actEl(p.hint.best));
 }
 
@@ -1042,7 +1060,7 @@ function showGameEnd(m) {
   const rv = m.reviews || [];
   const bad = rv.filter((r) => r.bad);
   const same = rv.filter((r) => r.same).length;
-  box.append(el("p", "", `自分の判断 ${rv.length} 回のうち、Mortal と一致 ${same} 回（${rv.length ? Math.round(same * 100 / rv.length) : 0}%）、悪手の指摘 ${bad.length} 回。`));
+  box.append(el("p", "", `自分の判断 ${rv.length} 回のうち、Miai と一致 ${same} 回（${rv.length ? Math.round(same * 100 / rv.length) : 0}%）、悪手の指摘 ${bad.length} 回。`));
   if (bad.length) {
     box.append(el("h3", "", "指摘された手（評価値の差が大きい順）"));
     [...bad].sort((a, b) => b.diff - a.diff).forEach((r) => box.append(reviewCard(r, {})));
@@ -1080,14 +1098,83 @@ async function loadGames() {
   });
 }
 
-async function openGame(id) {
+// ---------------------------------------------------------------- 傾向（たまった牌譜から、Miai とずれやすい場面）
+const pct = (x) => `${Math.round(x * 100)}%`;
+const ptx = (x) => x.toFixed(2);
+
+async function loadTrends() {
+  const box = $("#trends-box");
+  let t;
+  try { t = await apiGet("/api/trends"); } catch (e) { box.replaceChildren(el("p", "muted", "読み込めませんでした。")); return; }
+  renderTrends(t);
+}
+
+function renderTrends(t) {
+  const box = $("#trends-box");
+  box.replaceChildren();
+  if (!t || t.error) { box.append(el("p", "muted", "読み込めませんでした。")); return; }
+  if (!t.decisions) {
+    box.append(el("p", "muted", "まだ数えられる牌譜がありません。半荘を打つと、自分の判断が Miai とずれやすい場面をここにまとめます。"));
+    if (t.skipped_old) box.append(el("p", "muted small", `Mortal の頃の牌譜 ${t.skipped_old} 件は、評価の目盛りが違うので数えていません。`));
+    return;
+  }
+  box.append(el("p", "", `新しい方から ${t.games} 半荘、自分の判断 ${t.decisions} 回のうち、Miai と同じ手は ${pct(t.same_rate)}。1 回あたりの損は平均 ${ptx(t.avg_loss)} pt です。`));
+  if (t.games < 3) box.append(el("p", "muted small", "まだ牌譜が少ないので、たまたまの結果かもしれません。半荘を重ねるほど確かになります。"));
+
+  const byKey = Object.fromEntries(t.categories.map((c) => [c.key, c]));
+  if (t.weak.length) {
+    box.append(el("h3", "", "弱いところ（1 回あたりの損が大きい場面）"));
+    t.weak.forEach((k) => box.append(weakCard(byKey[k])));
+  } else {
+    box.append(el("p", "muted", `どの場面も判断が ${t.min_decisions} 回に届いていないか、損がほとんどありません。もう少し打つと弱いところが分かります。`));
+  }
+
+  box.append(el("h3", "", "場面ごとの成績"));
+  const tbl = el("table", "facts trends");
+  const head = el("tr");
+  ["場面", "判断", "一致", "損/回", "悪手"].forEach((h) => head.append(el("th", "", h)));
+  tbl.append(head);
+  t.categories.forEach((c) => {
+    const tr = el("tr", t.weak.includes(c.key) ? "weak" : "");
+    [c.name, String(c.n), pct(c.same_rate), ptx(c.avg_loss), String(c.bad)].forEach((v) => tr.append(el("td", "", v)));
+    tbl.append(tr);
+  });
+  box.append(tbl);
+  box.append(el("p", "muted small", "損は、Miai の推奨と自分の手の評価値の差（順位点込みの pt）。おすすめは Miai の判断の傾向で、いつも正しいとは限りません。"));
+  if (t.skipped_old) box.append(el("p", "muted small", `Mortal の頃の牌譜 ${t.skipped_old} 件は、評価の目盛りが違うので数えていません。`));
+}
+
+function weakCard(c) {
+  const card = el("div", "card trend");
+  card.append(el("div", "verdict", `${c.name}`));
+  card.append(el("p", "small muted", `判断 ${c.n} 回・Miai と一致 ${pct(c.same_rate)}・1 回あたりの損 ${ptx(c.avg_loss)} pt`));
+  const p = c.patterns[0];
+  if (p) {
+    card.append(el("p", "", `よくあるずれ: ${p.label}（${p.n} 回）`));
+    card.append(el("p", "advice", p.advice));
+  }
+  if (c.examples.length) {
+    card.append(el("div", "small muted", "損の大きかった局面（押すと牌譜のその場面を開きます）"));
+    c.examples.forEach((x) => {
+      const it = el("div", "flag-item");
+      const when = (x.started_at || "").replace("T", " ").slice(5, 16);
+      it.append(el("span", "small muted", when), el("span", "", `${x.kyoku || ""} ${x.junme ? x.junme + " 巡目" : ""}`.trim()));
+      it.append(el("span", "", `あなた: ${x.actual}`), el("span", "", `Miai: ${x.best}`), el("span", "tag bad", `-${ptx(x.diff)}`));
+      it.addEventListener("click", () => { showTab("games"); openGame(x.game, x.kyoku_n, x.i); });
+      card.append(it);
+    });
+  }
+  return card;
+}
+
+async function openGame(id, kyokuN, gotoI) {
   const rec = await apiGet(`/api/games/${id}`);
   if (rec.error) return;
   viewer.rec = rec;
   $("#games-list").hidden = true; $("#viewer").hidden = false;
   const sel = $("#v-kyoku"); sel.replaceChildren();
   rec.kyokus.forEach((k) => { const o = el("option", "", k.name); o.value = k.n; sel.append(o); });
-  await openKyoku(0);
+  await openKyoku(kyokuN || 0, gotoI);
 }
 
 async function openKyoku(n, gotoI) {
@@ -1168,6 +1255,7 @@ function showTab(name, keepView) {
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
   $$(".tab").forEach((t) => t.classList.toggle("on", t.id === "tab-" + name));
   if (name === "games" && !viewer.rec) loadGames();
+  if (name === "trends") loadTrends();
   if (name === "settings" && settings && settings.llm.enabled) send({ cmd: "llm_status" });
   if (name !== "games" && !keepView && viewing && viewing.label.startsWith("牌譜")) { viewing = null; render(); }
 }
@@ -1186,7 +1274,14 @@ function bind() {
     clearTimeout($("#console")._t);
     if (showDiff) $("#console")._t = setTimeout(() => { showDiff = false; render(); }, 3500);
   });
-  $$("#toggles button").forEach((b) => b.addEventListener("click", () => {
+  $("#btn-assist").addEventListener("click", () => {
+    if (!settings) return;
+    // すぐ出し入れする（設定は裏で保存。返ってきた settings でもう一度描く）
+    settings = { ...settings, hint: !settings.hint };
+    patchSettings({ hint: settings.hint });
+    sfx("click"); applySettingsToForm(); renderToggles(); render(); renderHint();
+  });
+  $$("#toggles button[data-auto]").forEach((b) => b.addEventListener("click", () => {
     auto[b.dataset.auto] = !auto[b.dataset.auto];
     sfx("click"); renderToggles();
     if (live.prompt) tryAuto(live.prompt);

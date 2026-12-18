@@ -2,7 +2,7 @@
  "name": "麻雀コーチ",
  "short_name": "麻雀コーチ",
  "lang": "ja",
- "description": "麻雀 AI「Mortal」3 体と打ち、判断がズレたらその場で指摘する練習ツール",
+ "description": "麻雀 AI「Miai」3 体と打ち、判断がズレたらその場で指摘する練習ツール",
  "start_url": "./",
  "scope": "./",
  "display": "fullscreen",

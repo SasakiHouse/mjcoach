@@ -265,8 +265,17 @@ button:disabled { opacity: .45; cursor: default; }
 #myseat .hand .tile::after { box-shadow: 0 .05em .05em rgba(0, 0, 0, .7), 0 .14em .26em rgba(0, 0, 0, .5); }
 #myseat .hand .tile.cannot::after { filter: brightness(.5) saturate(.6); }
 #myseat .hand .tile.can { cursor: pointer; }
-#myseat .hand .tile.can:hover { transform: translateY(calc(var(--tw) * -0.28)); }
-#myseat .hand .tile.can:hover .face { box-shadow: inset 0 0 0 .03em #fff, 0 0 .45em rgba(255, 255, 255, .85); }
+/* 乗せると持ち上がるのは、マウスなど「乗せる」がある時だけ。指の画面では、最後に触った場所に残る hover が、
+   描き直した後にそこへ来た別の牌に付いて、選んでいない牌が飛び出て見えた（利用者の指摘 12-18） */
+@media (hover: hover) and (pointer: fine) {
+  #myseat .hand .tile.can:hover { transform: translateY(calc(var(--tw) * -0.28)); }
+  #myseat .hand .tile.can:hover .face { box-shadow: inset 0 0 0 .03em #fff, 0 0 .45em rgba(255, 255, 255, .85); }
+}
+/* アシスト: 切る牌のおすすめ（第一候補 🔻、第二・第三候補は控えめな ▼） */
+#myseat .hand .tile .assist { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: .06em;
+  line-height: 1; pointer-events: none; z-index: 2; font-size: calc(var(--tw) * 0.3); color: #ff8a8a; opacity: .75;
+  text-shadow: 0 0 .15em rgba(0, 0, 0, .8); }
+#myseat .hand .tile .assist.first { font-size: calc(var(--tw) * 0.42); color: inherit; opacity: 1; }
 #myseat .hand .tile.cannot .face { filter: brightness(.5) saturate(.6); }
 
 /* 便利ボタン（左下） */
@@ -519,3 +528,9 @@ table.facts th { color: var(--muted); font-weight: 400; }
 .field input[type="number"], .field input[type="text"], .field select, #viewer select { padding: 5px 8px; font: inherit;
   border: 1px solid #3c4a5e; border-radius: 8px; max-width: 100%; background: #121821; color: var(--ink); }
 #hint-box { border: 1px solid #2f8fbf; background: #14283a; border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; }
+
+/* 傾向のタブ */
+.card.trend .advice { margin: 4px 0 8px; line-height: 1.65; color: #dfe7f1; }
+.card.trend .flag-item { margin-top: 6px; }
+table.facts.trends td:not(:first-child), table.facts.trends th:not(:first-child) { text-align: right; }
+table.facts.trends tr.weak td { color: #ffb4b4; font-weight: 700; }

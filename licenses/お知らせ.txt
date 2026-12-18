@@ -1,31 +1,44 @@
 ﻿このページ（麻雀コーチのスマホ版）に入っているものと、それぞれのライセンス
 
 ■ このページ全体
-麻雀 AI「Mortal」（AGPL-3.0-or-later）を組み込んで動きます。
-そのため、使う人は AGPL-3.0 の条件で、このページを使い、直し、ほかの人に渡すことができます。
+ルールの判定に Mortal の libriichi（AGPL-3.0-or-later）を組み込んで動きます。
+そのため、使う人は AGPL-3.0 の条件で、このページのプログラムを使い、直し、ほかの人に渡すことができます。
+ただし、麻雀 AI「Miai」の重み（miai\riichi-4p-2612.safetensors）だけは AGPL ではなく、
+Miai Model License 1.0（miai\MODEL-LICENSE.txt）の条件で配っています。
 無保証です。
 
 ■ ソースコード
 https://github.com/SasakiHouse/mjcoach
   - 卓・コーチ・理由（Python）: mjcoach\（このページでは mjapp.zip に入れて、ブラウザの中の Python で動かす）
   - 画面: web\（このページの app.js・style.css・phone.css・phone.js・index.html はそのまま読めます）
-  - ブラウザの中で動かす部分: mobile\web\（mjworker.js・mjcore.js・mjinfer.js。このページにも同じ物）、
+  - ブラウザの中で動かす部分: mobile\web\（mjworker.js・mjcore.js・mjmiai.js。このページにも同じ物）、
     mobile\py\（mjglue.py と libriichi の代わり）
-  - Mortal のルールと打ち手（mjcore.wasm）の Rust のソース: mobile\mjcore\（作り方は mobile\mjcore\build.ps1、
+  - Mortal のルール（mjcore.wasm）の Rust のソース: mobile\mjcore\（作り方は mobile\mjcore\build.ps1、
     元のコードとの違いは mobile\mjcore\NOTICE.md）
+  - Mikiri の WebAssembly 版（mikiri\）の作り方: mobile\mikiri\build.sh
   - 配る形にまとめる手順: scripts\build_mobile.py
+
+■ 麻雀 AI「Miai」（対戦相手とコーチ）
+  Miai Mahjong by nanomena    https://riichi.miai.moe/
+  重み: riichi-4p-2612.safetensors（四人麻雀用、v2612。https://github.com/nanomena/mikiri/releases/tag/v2612）
+  ライセンス: Miai Model License 1.0（miai\MODEL-LICENSE.txt。licenses\Miai-MODEL-LICENSE.txt も同じ物）
+  Copyright (c) 2026 nanomena
+  重みは中身を変えずにそのまま入れています（sha256 00c647edef44bccef45b5df36ee5f2181fc6070bd26253968461dcb3892bae04）。
+  作者は、人どうしのオンライン対局の最中にリアルタイムの補助として使わないよう求めています。
+  このページは、ボット相手の練習と、終わった対局の振り返りにだけ Miai を使います。
+
+■ Mikiri v2612（Miai の推論エンジン。mikiri\）
+  https://github.com/nanomena/mikiri
+  ライセンス: MIT（licenses\Mikiri-LICENSE.txt）
+  bindings\web を Emscripten でビルドした物です（コードは変えていません。mikiri.mjs → mikiri.js に名前だけ変更）。
 
 ■ Mortal（mjcore.wasm の元）
   作者: Equim-chan    https://github.com/Equim-chan/Mortal
   コミット: 0cff2b52982be5b1163aa9a62fb01f03ce91e0d2
   ライセンス: AGPL-3.0-or-later（licenses\AGPL-3.0.txt）
   mjcore.wasm は、Mortal の libriichi（Rust）を Python との受け渡し（pyo3）なしで WebAssembly にした物です。
-  判定・数え方・局面の数字・手の選び方は元のコードのままです（違いは mobile\mjcore\NOTICE.md）。
-
-■ モデル（mortal.onnx）
-  元: mortal-582500    https://huggingface.co/Yuchen1457/mortal-582500
-  ライセンス: AGPL-3.0-or-later（licenses\mortal-582500-README.md、licenses\AGPL-3.0.txt）
-  元のモデル（PyTorch）を ONNX の形に変えた物です（中の数は同じ。変え方は torch.onnx.export、opset 18）。
+  判定・数え方・局面の数字は元のコードのままです（違いは mobile\mjcore\NOTICE.md）。
+  このページでは、合法手・シャンテン数などのルールの判定にだけ使います（Mortal のモデルは入っていません）。
 
 ■ Pyodide 314.0.8（ブラウザの中の Python。pyodide\）
   https://github.com/pyodide/pyodide
@@ -34,12 +47,6 @@ https://github.com/SasakiHouse/mjcoach
   中に入っている Python 3.14.2（CPython）の標準ライブラリ: PSF License（licenses\Python-LICENSE.txt）
   pyodide.asm.wasm には、CPython が使う小さなライブラリ（圧縮などの C のライブラリ）も入っています。
   それぞれのライセンスは Pyodide と CPython のリポジトリにあります。
-
-■ onnxruntime-web 1.31.1（モデルの推論。ort\）
-  https://github.com/microsoft/onnxruntime
-  ライセンス: MIT（licenses\onnxruntime-LICENSE.txt）
-  中身は変えていません。ファイルの名前だけ変えています（.mjs → .js）。
-  中に入っているほかのライブラリのお知らせは、onnxruntime のリポジトリの ThirdPartyNotices.txt にあります。
 
 ■ mahjong 2.3.0（点数とシャンテン数の計算。mjapp.zip の mahjong\）
   https://github.com/MahjongRepository/mahjong
