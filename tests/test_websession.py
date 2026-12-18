@@ -283,3 +283,16 @@ def test_reach_then_auto_tsumogiri_with_delay():
         await h.ws.close()
 
     run(main())
+
+
+def test_speed_default_is_very_fast():
+    """相手の速さの初期値は「とても速い」。前の初期値（1.0）のまま保存してあった設定も、読む時に替える。"""
+    from mjcoach import settings as settings_mod
+    assert settings_mod.merge({})["speed"] == 0.15
+    # 初期値が 1.0 だった頃の保存（speed_v が無い）: 1.0 は初期値のままなので新しい初期値へ
+    assert settings_mod.merge({"speed": 1.0, "seat": 2})["speed"] == 0.15
+    # 自分で選んだ別の速さはそのまま
+    assert settings_mod.merge({"speed": 0.5})["speed"] == 0.5
+    # 新しい版で「標準」を選んで保存した物はそのまま
+    saved = settings_mod.update(settings_mod.merge({}), {"speed": 1.0})
+    assert settings_mod.merge(saved)["speed"] == 1.0

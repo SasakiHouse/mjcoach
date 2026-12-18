@@ -21,8 +21,11 @@ DEFAULTS: dict = {
     "scale": "miai-pt",
     # 悪手の指摘が出たら、「OK」を押すまで対局を止めるか
     "pause_on_bad": True,
-    # 相手が打つ速さ（1.0 が標準。小さいほど速い）
-    "speed": 1.0,
+    # 相手が打つ速さ（1.0 が標準。小さいほど速い）。初期値は「とても速い」（0.15）
+    "speed": 0.15,
+    # speed の初期値の版。2 = 初期値が「とても速い」になった後。これが無い保存（初期値が 1.0 だった頃）の
+    # speed 1.0 は、選んだのではなく初期値のままなので、読む時に新しい初期値へ替える
+    "speed_v": 2,
     # 自分の席: "random" か 0〜3（0 が起家）
     "seat": "random",
     # 理由の文をローカル LLM で自然な文にするか（M5、任意）
@@ -44,6 +47,9 @@ def merge(data: dict) -> dict:
     if data.get("scale") != DEFAULTS["scale"]:
         data = {k: v for k, v in data.items() if k != "threshold"}   # Mortal の目盛りの閾値は使えない
     data = {k: v for k, v in data.items() if k != "scale"}
+    if data.get("speed_v") != DEFAULTS["speed_v"] and data.get("speed") == 1.0:
+        data = {k: v for k, v in data.items() if k != "speed"}   # 前の初期値のまま → 新しい初期値
+    data = {k: v for k, v in data.items() if k != "speed_v"}
     for k, v in data.items():
         if k not in s:
             continue
