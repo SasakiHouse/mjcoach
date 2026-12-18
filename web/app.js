@@ -55,7 +55,8 @@ let ws = null;
 let settings = null;
 let playModes = [];        // AI の打ち方のモード（hello で届く。mjcoach/play_modes.py の ui_table）
 let trendsMode = null;     // 傾向で見るモード（null = まだ選んでいない: 今の設定のモード。その牌譜が無ければすべて）
-const live = { snapshot: null, prompt: null, phase: "idle", waiting: null, flagged: [], lastReview: null, gameEnd: null };
+const live = { snapshot: null, prompt: null, phase: "idle", waiting: null, flagged: [], lastReview: null, gameEnd: null,
+  discarding: null };   // 切った牌（届く前から河に置いて見せる）{ pai, tsumogiri, riichi }
 let viewing = null;        // 見直し中の局面 { s: snapshot, label }
 let riichiMode = false;
 let animEv = null;         // 直前に届いた通知（1 回だけ動きを付けるため）
@@ -321,23 +322,34 @@ function onMessage(m) {
       settings = m.settings; applySettingsToForm(); renderToggles(); render(); renderHint(); break;
     case "starting":
       live.phase = "starting"; live.snapshot = null; live.prompt = null; live.flagged = []; live.lastReview = null; live.gameEnd = null;
+      live.discarding = null;
       live.waiting = null; auto.win = auto.nocall = auto.tsumogiri = false; renderToggles();
       clearTimeout(kyokuEndTimer); clearWinFx();
       viewing = null; closeModal(); startVisible = true; $("#start-screen").hidden = false;
       $("#start-screen h1").textContent = "Miai を起動しています…";
       $("#btn-start").hidden = true; $("#start-note").textContent = "数秒かかります";
       render(); renderCoach(); break;
-    case "snapshot":
+    case "snapshot": {
+      // 切った牌は、タップした時にもう河に置いてある（optimisticDiscard）。その打牌（とリーチの宣言）が
+      // 届いたら、置いた時に出した動きと音は繰り返さない。ほかの通知が来たら、置いた牌はやめて届いた形に戻す
+      let ev = m.ev;
+      const d = live.discarding;
+      if (d) {
+        const mine = ev && ev.actor === m.s.human;
+        if (mine && ev.type === "reach" && d.riichi) ev = null;
+        else { live.discarding = null; if (mine && ev.type === "dahai" && ev.pai === d.pai) ev = null; }
+      }
       live.phase = "playing"; live.snapshot = m.s; live.prompt = null; riichiMode = false;
       startVisible = false;
       // 便利ボタン（自動和了・鳴きなし・ツモ切り）は、局が始まるたびに 3 つとも解除する
       if (m.ev && m.ev.type === "start_kyoku" && (auto.win || auto.nocall || auto.tsumogiri)) {
         auto.win = auto.nocall = auto.tsumogiri = false; renderToggles();
       }
-      animEv = m.ev; fxFor(m.ev, m.s);
+      animEv = ev; fxFor(ev, m.s);
       render(); break;
+    }
     case "prompt":
-      live.prompt = m; riichiMode = false; render(); renderHint(); tryAuto(m); break;
+      live.prompt = m; live.discarding = null; riichiMode = false; render(); renderHint(); tryAuto(m); break;
     case "hint":
       // 自分の番の問いは先に届き、Miai のおすすめは計算が済んでから届く（スマホ版）
       if (live.prompt && live.prompt.id === m.id) {
@@ -366,12 +378,12 @@ function onMessage(m) {
       $("#llm-status").textContent = m.text;
       $("#llm-status").style.color = m.ok ? "var(--good)" : "var(--bad)"; break;
     case "kyoku_end":
-      onKyokuEnd(m, false); break;
+      live.discarding = null; onKyokuEnd(m, false); break;
     case "game_end":
       live.phase = "game_end"; live.prompt = null; live.waiting = null; live.gameEnd = m;
       showGameEnd(m); render(); loadGames(); break;
     case "stopped":
-      live.phase = "idle"; live.snapshot = null; live.prompt = null; live.waiting = null; closeModal();
+      live.phase = "idle"; live.snapshot = null; live.prompt = null; live.waiting = null; live.discarding = null; closeModal();
       clearTimeout(kyokuEndTimer); clearWinFx();
       showStart(); render(); break;
     case "error":
@@ -491,7 +503,46 @@ function flashBanner(text) {
 }
 
 // ---------------------------------------------------------------- 卓を描く
-function cur() { return viewing ? viewing.s : live.snapshot; }
+function cur() {
+  if (viewing) return viewing.s;
+  return live.discarding && live.snapshot ? withDiscard(live.snapshot, live.discarding) : live.snapshot;
+}
+
+/** 卓の状態 s に、自分が牌 d.pai を切った後の形を重ねる（届くまでの間だけ。届いたら届いた形で描き直す） */
+function withDiscard(s, d) {
+  const me = s.human === null || s.human === undefined ? 0 : s.human;
+  const players = s.players.map((p) => {
+    if (p.seat !== me || !p.tiles) return p;
+    let tiles = [...p.tiles];
+    let tsumo = p.tsumo || null;
+    if (tsumo === d.pai && (d.tsumogiri || !tiles.includes(d.pai))) tsumo = null;
+    else {
+      const i = tiles.indexOf(d.pai);
+      if (i < 0) return p;   // 手に無い牌（起きないはず）: 重ねない
+      tiles.splice(i, 1);
+    }
+    if (tsumo) { tiles.push(tsumo); tsumo = null; }
+    tiles.sort((a, b) => tileOrder(a) - tileOrder(b));
+    return { ...p, tiles, tsumo, has_tsumo: false, count: Math.max(0, p.count - 1),
+      riichi_declared: p.riichi_declared || !!d.riichi,
+      kawa: [...p.kawa, { pai: d.pai, tsumogiri: !!d.tsumogiri, riichi: !!d.riichi, called: false }] };
+  });
+  return { ...s, players, turn: (me + 1) % 4, waits: null, last: { type: "dahai", actor: me, pai: d.pai } };
+}
+
+/** 切る牌を選んだ時: 返事を待たずに、その牌をすぐ河に置いて見せる（待つのは河に置いた後） */
+function optimisticDiscard(action) {
+  const s = live.snapshot;
+  if (viewing || !s || (action.kind !== "dahai" && action.kind !== "reach") || !action.pai) return;
+  const me = s.human === null || s.human === undefined ? 0 : s.human;
+  const p = s.players.find((x) => x.seat === me);
+  if (!p || !p.tiles || !(p.tiles.includes(action.pai) || p.tsumo === action.pai)) return;
+  live.discarding = { pai: action.pai, tsumogiri: !!action.tsumogiri, riichi: action.kind === "reach" };
+  const shown = withDiscard(s, live.discarding);
+  if (action.kind === "reach") fxFor({ type: "reach", actor: me }, shown);
+  fxFor({ type: "dahai", actor: me, pai: action.pai }, shown);
+  animEv = { type: "dahai", actor: me, pai: action.pai, tsumogiri: !!action.tsumogiri };
+}
 // 自分から見た席: 0 = 自分（下）, 1 = 下家（右）, 2 = 対面（上）, 3 = 上家（左）
 function relPos(seat, human) { const h = human === null || human === undefined ? 0 : human; return (seat - h + 4) % 4; }
 function posOf(s, seat) { return relPos(seat, s.human); }
@@ -827,6 +878,7 @@ function actionButton(label, cls, tiles, onClick) {
 function sendAction(action) {
   if (!live.prompt) return;
   send({ cmd: "act", id: live.prompt.id, action });
+  optimisticDiscard(action);
   live.prompt = null; riichiMode = false;
   render(); renderHint();
 }
