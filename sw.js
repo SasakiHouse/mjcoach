@@ -12,9 +12,9 @@
 //                        （対局の途中で中身が入れ替わらないように、skipWaiting はしない）。
 //   読み込み（fetch）    FILES にあるファイルは、しまってある物を返す。無ければネットから。
 //                        ? 以下（?seed=N など）は見ないで名前だけで探し、応答の URL は頼まれた URL のままにする。
-const VERSION = "e8233be3b62c";
+const VERSION = "e8befb323c16";
 const FILES = {
- "app.js": "e9822e002ff44844",
+ "app.js": "51f33809c81c3a6e",
  "icon-180.png": "05bf57450334311b",
  "icon-192.png": "abf0faf5c937a8ff",
  "icon-512.png": "55bad187c6047f5b",
