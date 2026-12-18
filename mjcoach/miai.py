@@ -12,11 +12,12 @@ Miai のモデル（Miai Model License 1.0）を読ませて動かす。
 評価値（q）の作り方（Miai の viewer の review.py の _options と同じ式）:
   手 a の報酬 = 局面の評価 V + 温度 T × (log π(a) − Σ π log π)
   V は value_probs を value_support の上に均等に並べた平均。T は「報酬 1 あたり、logit 1 の重さ」。
-  これをボット C の pt に直す（× pt_per_unit）。2 つの手の差 = T × (logit の差) × pt_per_unit [pt]。
-  pt は、天鳳段位戦のように順位点を含めた、半荘の終わりの点（素点 1 万点 = 1 pt）。
+  これを、その対局のモードのボットの pt に直す（× pt_per_unit）。2 つの手の差 = T × (logit の差) × pt_per_unit [pt]。
+  pt は、順位点を含めた半荘の終わりの点（素点 1 万点 = 1 pt）。
 
-ボット C（mikiri.json の [3, 3, 9, 1]）を使う理由: 順位の重みが 2 : 1 : 0 : −3 で、天鳳の段位戦と同じ形
-（4 着が特に重い）。Miai のボット ID は観測の一部で、選んだ ID でモデルの打ち方が変わる。
+ボット（打ち方のモード）は設定で選ぶ（mjcoach/play_modes.py。標準 = B、1位狙い = A、2位以内狙い = T、
+ラス回避 = C、素点重視 = S）。Miai のボット ID は観測の一部で、選んだ ID でモデルの打ち方が変わる。
+pt_per_unit もボットの重みで違うので、席ごと（MiaiSeat）にモードを持つ。
 
 合法手（mask_bits）・シャンテン数・フリテンは、卓と同じ libriichi の PlayerState から取る
 （Mortal の返事と同じ物。卓の合法手と食い違わない）。Mikiri は合法手の評価だけに使う。
@@ -41,25 +42,16 @@ import sys
 import threading
 from pathlib import Path
 
+from . import play_modes
 from .legal import A_AGARI, A_KAN, A_PASS, A_RIICHI, kan_label, reaction_label
+from .play_modes import check_bot_config, ensure_bot_config, pt_per_unit  # noqa: F401  （ほかのスクリプトがここから読む）
 
-# ---------------------------------------------------------------- 定数（riichi-4p-2612 のモデルとボット C）
-BOT = "C"
-BOT_WEIGHTS = (3, 3, 9, 1)          # mikiri.json の "4" の "C"（MiaiEngine が読み込み時に突き合わせる）
-VALUE_SUPPORT = (-6.0, 9.0)         # モデルの outcome.value_support（同上）
+# ---------------------------------------------------------------- 定数（riichi-4p-2612 のモデル）
+VALUE_SUPPORT = (-6.0, 9.0)         # モデルの outcome.value_support（MiaiEngine が読み込み時に突き合わせる）
 VALUE_BINS = 64                     # モデルの outcome.value_bins（同上）
 TOP_K = 128                         # 合法手は多くても 50 個ほど。全部の logit をもらう
 MODEL_FILE = "riichi-4p-2612.safetensors"
 NONE_REPLY = {"type": "none", "meta": {"mask_bits": 0}}   # Mortal のレビュー用モードの「何もしない」
-
-
-def pt_per_unit(weights: tuple[int, ...] = BOT_WEIGHTS) -> float:
-    """モデルの報酬 1 が何 pt か（Mikiri の mikiri_bot_scoring_v2 と同じ式。四麻）。"""
-    unit = 12500.0 / weights[3]
-    return unit * sum(weights) / (1.5 * 10000)
-
-
-PT_PER_UNIT = pt_per_unit()
 
 
 def option_rewards(logits: list[float], value_probs: list[float] | None, temperature: float | None) -> list[float]:
@@ -96,16 +88,18 @@ class MiaiSeat:
     """1 つの席の Miai。通知を 1 つずつ受け取り、Mortal のレビュー用モードと同じ形の返事を作る。
 
     使い方（どちらの版も同じ順）:
-        seat = MiaiSeat(s)
+        seat = MiaiSeat(s, play_mode)       # play_mode: 打ち方のモード（play_modes.py のキー）。pt の直し方が決まる
         can_act = seat.observe(event)       # 卓と同じ PlayerState を進める（Mikiri に渡す前でも後でもよい）
         analysis = (Mikiri にその通知を渡した答え。dict か JSON の文字列)
         reply = seat.reply(event, analysis)
     """
 
-    def __init__(self, seat: int) -> None:
+    def __init__(self, seat: int, play_mode: str = play_modes.DEFAULT) -> None:
         from libriichi.state import PlayerState
 
         self.seat = seat
+        self.play_mode = play_modes.get(play_mode)["key"]
+        self.pt_per_unit = pt_per_unit(play_modes.get(play_mode)["weights"])
         self.state = PlayerState(seat)
         self.cans = None
         self._riichi: dict[int, float] = {}   # リーチ宣言の前に見た、切る牌（行動番号）ごとの評価値 [pt]
@@ -134,7 +128,7 @@ class MiaiSeat:
         q_riichi: dict[int, float] = {}
         kan: dict[int, tuple[float, dict]] = {}
         for o, r in zip(opts, rewards):
-            pt = r * PT_PER_UNIT
+            pt = r * self.pt_per_unit
             mj = o.get("mjai") or {}
             t = mj.get("type")
             if t == "reach_dahai":
@@ -175,7 +169,7 @@ class MiaiSeat:
             meta["kan_select"] = {"mask_bits": sum(1 << k for k in ks), "q_values": [round(kan[k][0], 4) for k in ks]}
         if analysis.get("value_probs") is not None:
             meta["value"] = round(option_rewards([0.0], analysis["value_probs"], analysis.get("temperature"))[0]
-                                  * PT_PER_UNIT, 4)
+                                  * self.pt_per_unit, 4)
 
         action = self._choose(analysis, legal, q)
         out = dict(action)
@@ -242,7 +236,7 @@ class MiaiEngine:
             raise RuntimeError(f"Mikiri のライブラリが無い: {lib_path}（README の「作り直す」の表を見て取ってくる）")
         if not model_path.exists():
             raise RuntimeError(f"Miai のモデルが無い: {model_path}（README の「作り直す」の表を見て取ってくる）")
-        check_bot_config(lib_dir / "mikiri.json")
+        ensure_bot_config(lib_dir / "mikiri.json")   # 公式の mikiri.json に無いボット（T・S）を足す
         check_model(model_path)
         lib = ctypes.CDLL(str(lib_path))
         lib.mikiri_last_error.restype = ctypes.c_char_p
@@ -270,7 +264,7 @@ class MiaiEngine:
         e = self.lib.mikiri_last_error()
         return e.decode("utf-8", "replace") if e else ""
 
-    def new_session(self, seat: int, bot: str = BOT, east_only: bool = False) -> int:
+    def new_session(self, seat: int, bot: str, east_only: bool = False) -> int:
         s = self.lib.mikiri_session_create_v2(self.model, seat, 1 if east_only else 0, bot.encode(), TOP_K)
         if not s:
             raise RuntimeError(f"Miai（{seat} 番）を作れない: {self.error()}")
@@ -303,27 +297,20 @@ def check_model(model_path: Path) -> None:
         raise RuntimeError(f"このモデルは使えない（riichi-4p-2612 で評価の部品がある物のはず）: {model_path}")
 
 
-def check_bot_config(path: Path) -> None:
-    try:
-        w = json.loads(path.read_text(encoding="utf-8"))["4"][BOT]
-    except (OSError, ValueError, KeyError) as ex:
-        raise RuntimeError(f"Mikiri の {path} にボット {BOT} が無い: {ex}") from None
-    if tuple(w) != BOT_WEIGHTS:
-        raise RuntimeError(f"{path} のボット {BOT} が {w}（{list(BOT_WEIGHTS)} のはず。miai.py の pt の計算が合わなくなる）")
-
-
 class MiaiProcess:
     """PC 版の Miai 1 体（コーチか相手の 1 席）。昔の MortalProcess と同じ使い方:
     send(event) で通知を渡し（裏のスレッドで考え始める）、recv() で返事（Mortal のレビュー用モードと同じ形）。
     """
 
-    def __init__(self, seat: int, tag: str = "bot", engine: MiaiEngine | None = None) -> None:
+    def __init__(self, seat: int, tag: str = "bot", engine: MiaiEngine | None = None,
+                 play_mode: str = play_modes.DEFAULT) -> None:
         self.seat = seat
         self.tag = tag
         self.outcome = tag != "opp"   # 相手は評価値を誰も見ないので、順位の見込みを出させない（速い）
         self.engine = engine or MiaiEngine.shared()
-        self.session = self.engine.new_session(seat)
-        self.mine = MiaiSeat(seat)
+        mode = play_modes.get(play_mode)
+        self.session = self.engine.new_session(seat, mode["bot"])
+        self.mine = MiaiSeat(seat, mode["key"])
         self._thread: threading.Thread | None = None
         self._result: tuple[dict, object] | None = None
 

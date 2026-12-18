@@ -60,7 +60,7 @@ Windows の PowerShell で、このフォルダの中で動かします。パス
 | もの | 置き場所 | 出どころ |
 |---|---|---|
 | Mortal 本体（ルールの `libriichi` だけ使う） | `vendor\Mortal` | https://github.com/Equim-chan/Mortal （コミット `0cff2b52982be5b1163aa9a62fb01f03ce91e0d2`） |
-| Mikiri（PC 版） | `vendor\mikiri` | https://github.com/nanomena/mikiri/releases/tag/v2612 の `Mikiri-2612-win-x64.zip` から `libmikiri_c.dll`・`mikiri.json`・`LICENSE` |
+| Mikiri（PC 版） | `vendor\mikiri` | https://github.com/nanomena/mikiri/releases/tag/v2612 の `Mikiri-2612-win-x64.zip` から `libmikiri_c.dll`・`mikiri.json`・`LICENSE`（`mikiri.json` には、打ち方のモードで使うボット T・S を起動時に足す） |
 | Mikiri のソース（スマホ版を作る時だけ） | `vendor\mikiri-src` | `git clone --branch v2612 https://github.com/nanomena/mikiri` |
 | Miai のモデル | `models\miai-2612` | 同じリリースの `riichi-4p-2612.safetensors` と `MODEL-LICENSE.txt` |
 | 牌の絵の元 | `vendor\riichi-mahjong-tiles` | https://github.com/FluffyStuff/riichi-mahjong-tiles |

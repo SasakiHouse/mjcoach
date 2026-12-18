@@ -129,7 +129,8 @@ Miai Model License 1.0（models\\miai-2612\\MODEL-LICENSE.txt）の条件で配�
 ■ Mikiri v2612（Miai の推論エンジン。vendor\\mikiri\\）
   https://github.com/nanomena/mikiri
   ライセンス: MIT（vendor\\mikiri\\LICENSE）
-  libmikiri_c.dll と mikiri.json は、公式の Mikiri-2612-win-x64.zip の中身そのままです。
+  libmikiri_c.dll は、公式の Mikiri-2612-win-x64.zip の中身そのままです。
+  mikiri.json は公式の物に、打ち方のモードで使うボット T（[3, 9, 3, 1]）と S（[1, 1, 1, 12]）を足したものです。
 
 ■ Mortal
   作者: Equim-chan    https://github.com/Equim-chan/Mortal
@@ -271,6 +272,10 @@ def add_app() -> str:
             sys.exit(f"{p} がありません（README.md の「Miai の取り方」）")
     shutil.copytree(PROJ / "models" / "miai-2612", OUT / "models" / "miai-2612")
     shutil.copytree(PROJ / "vendor" / "mikiri", OUT / "vendor" / "mikiri", ignore=no_cache)
+    # 打ち方のモードで使うボット（T・S）を足しておく（起動時にも足すが、書けない場所に置かれた時のため）
+    sys.path.insert(0, str(PROJ))
+    from mjcoach.play_modes import ensure_bot_config
+    ensure_bot_config(OUT / "vendor" / "mikiri" / "mikiri.json")
 
     mortal = PROJ / "vendor" / "Mortal"
 

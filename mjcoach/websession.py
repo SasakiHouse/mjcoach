@@ -7,7 +7,8 @@ PC 版の server.Session と同じ文（JSON）を同じ順で画面に送る。
 
     ws = WebSession(
         send=send,            # send(msg: dict)。画面へ送る（PC 版の WebSocket と同じ JSON）。その場で JSON にすること
-        make_bot=make_bot,    # make_bot(seat, role) -> bot。role は "opp"（相手 3 体）か "coach"（自分の席のコーチ）。
+        make_bot=make_bot,    # make_bot(seat, role, play_mode) -> bot。role は "opp"（相手 3 体）か "coach"（自分の席のコーチ）。
+                              #   play_mode は打ち方のモード（play_modes.py のキー。4 体とも同じ。ボット ID と pt の直し方が決まる）。
                               #   bot は  async react(event: dict) -> dict  と  close()  を持つ。
                               #   react はいつも 1 つ返す（何もできない時は {"type":"none"}。できる時は手と meta）。
                               #   = PC 版の MiaiProcess と同じ（Mortal のレビュー用モードの形）。event は席ごとに見えない牌を "?" にした物
@@ -35,6 +36,7 @@ import traceback
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from . import play_modes
 from . import session_core as core
 from . import settings as settings_mod
 from .game import Game, record_stem, save_record
@@ -89,6 +91,7 @@ class WebSession:
         self.prompt_id = 0
         self.human_seat = 0
         self.names = ["", "", "", ""]
+        self.play_mode = play_modes.DEFAULT   # 今の対局の打ち方のモード（対局の始めに設定から決める）
         self.reviews: list[dict] = []
         self._pending_review: dict | None = None
         self._after_reach: dict | None = None
@@ -127,7 +130,7 @@ class WebSession:
             asyncio.ensure_future(res)
 
     def hello(self) -> dict:
-        return _plain({"t": "hello", "settings": self.settings, "state": self.state})
+        return _plain({"t": "hello", "settings": self.settings, "state": self.state, "play_modes": play_modes.ui_table()})
 
     # ------------------------------------------------------------ 画面から来る
     async def handle(self, msg: dict) -> None:
@@ -166,6 +169,7 @@ class WebSession:
         self.answers = asyncio.Queue()
         seat = core.pick_seat(self.settings["seat"], seed)
         self.human_seat = seat
+        self.play_mode = self.settings["play_mode"]   # 対局の途中で設定を変えても、この対局はこのまま
         self.names = core.seat_names(seat)
         self.state = {"phase": "starting"}
         self.send(core.starting_msg(self.names, seat))
@@ -190,7 +194,7 @@ class WebSession:
         try:
             try:
                 for s in range(4):   # PC 版と同じく席の順に起こす
-                    bots.append(await _maybe_await(self.make_bot(s, "coach" if s == seat else "opp")))
+                    bots.append(await _maybe_await(self.make_bot(s, "coach" if s == seat else "opp", self.play_mode)))
                 self.bots = bots
                 record = await self._drive(game, bots, seat)
             finally:
@@ -210,7 +214,7 @@ class WebSession:
             self.send({"t": "error", "text": f"対局が止まりました: {ex}"})
             return
         try:
-            core.finish_record(record, self.reviews, self.settings)
+            core.finish_record(record, self.reviews, self.settings, self.play_mode)
             game_id = record_stem(record)
             await _maybe_await(self.store.save_game(game_id, record, core.make_meta(game_id, record)))
             payload = core.game_end_msg(game_id, self.names, seat, record, self.reviews)
@@ -301,7 +305,8 @@ class WebSession:
         if reaction is None:
             reaction = await self._ask(legal, coach, view)
         coach_reply = await coach if isinstance(coach, asyncio.Future) else coach
-        review = core.make_review(legal, coach_reply, reaction, float(self.settings["threshold"]), view,
+        threshold = play_modes.judge_threshold(float(self.settings["threshold"]), self.play_mode)
+        review = core.make_review(legal, coach_reply, reaction, threshold, view,
                                   len(self.game.events), self.names)
         if review is not None:
             self.reviews.append(review)
@@ -382,7 +387,7 @@ class WebSession:
                 rec = await self._load_record(str(m.get("id", "")))
                 if rec is not None:
                     recs.append((m["id"], rec))
-            return 200, analyze(recs)
+            return 200, analyze(recs, core.trends_mode(query.get("mode", ["all"])[-1]))
         if len(segs) == 3 and segs[:2] == ["api", "games"]:
             rec = await self._load_record(segs[2])
             if rec is None:

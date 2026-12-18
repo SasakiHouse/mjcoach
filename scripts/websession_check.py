@@ -8,6 +8,7 @@ PC 版と比べる時は、同じ種・同じ「自分の打ち方」で、
   (a) PC 版の Session（スレッド＋Miai。画面からの命令は handle に渡す）
   (b) WebSession（asyncio。ボットは同じ MiaiProcess を asyncio.to_thread で包んだ物）
 を回し、画面に送った文の列を比べる。間（sleep）は実際には待たず、呼ばれた場所と長さを文の列に挟んで比べる。
+AI の打ち方のモードは半荘ごとに変える（標準・ラス回避・2位以内狙い・素点重視）。
 自分の打ち方は 4 通り（follow = ヒントの最善手 / noisy = 種つきの乱数で時々別の手・古い id・余計な continue /
 call = 鳴ける時は鳴く・時々できない手 / after = まとめて振り返り・でたらめ）。ほかに、対局の途中で
 やめる・やり直す・つなぎ直す（hello）場面も比べる。牌譜の保存と api（一覧・1 件・局の手順・傾向）も比べる。
@@ -150,13 +151,13 @@ SCENARIOS = {
 
 GAMES = {
     "follow": {"seed": 1101, "settings": {"speed": 1.0, "hint": True, "mode": "instant", "pause_on_bad": True,
-                                          "seat": "random", "threshold": 2.0}},
+                                          "seat": "random", "threshold": 2.0, "play_mode": "standard"}},
     "noisy": {"seed": 2202, "settings": {"speed": 0.5, "hint": True, "mode": "instant", "pause_on_bad": True,
-                                         "seat": "random", "threshold": 1.0}},
+                                         "seat": "random", "threshold": 1.0, "play_mode": "avoid4"}},
     "call": {"seed": 3303, "settings": {"speed": 1.0, "hint": False, "mode": "instant", "pause_on_bad": False,
-                                        "seat": 2, "threshold": 2.0}},
+                                        "seat": 2, "threshold": 2.0, "play_mode": "top2"}},
     "after": {"seed": 4404, "settings": {"speed": 2.0, "hint": False, "mode": "after", "pause_on_bad": True,
-                                         "seat": "random", "threshold": 2.0}},
+                                         "seat": "random", "threshold": 2.0, "play_mode": "raw"}},
 }
 
 
@@ -267,10 +268,11 @@ def run_pc(policy: str, seed: int, settings: dict, scenario: dict | None = None)
 class ProcBot:
     made: list["ProcBot"] = []
 
-    def __init__(self, seat: int, role: str) -> None:
+    def __init__(self, seat: int, role: str, play_mode: str = "standard") -> None:
         from mjcoach.miai import MiaiProcess
 
-        self.proc = MiaiProcess(seat, tag=role)   # PC 版と同じ（"opp" は順位の見込みを出さない）
+        self.play_mode = play_mode
+        self.proc = MiaiProcess(seat, tag=role, play_mode=play_mode)   # PC 版と同じ（"opp" は順位の見込みを出さない）
         self.closed = False
         ProcBot.made.append(self)
 
@@ -465,9 +467,14 @@ def main_compare() -> None:
     last_ws = None
 
     for name, g in GAMES.items():
+        n0 = len(procs)
         pc = run_pc(name, g["seed"], g["settings"])
         web = loop.run_until_complete(run_web(name, g["seed"], g["settings"]))
         last_ws = web["ws"]
+        # 打ち方のモード: PC 版と Web 版の 8 体とも、設定のモード（ボットと pt の直し方）で作ったか
+        modes = {p.mine.play_mode for p in procs[n0:]}
+        if modes != {g["settings"]["play_mode"]} or len(procs) - n0 != 8:
+            problems.append(f"{name}: Miai の席のモードが {modes}・{len(procs) - n0} 体（{g['settings']['play_mode']} で 8 体のはず）")
         bad = compare_lists(pc["log"], web["log"])
         hb = compare_lists(pc["hellos"], web["hellos"])
         n_sleep = sum(1 for x in pc["log"] if x.startswith('{"sleep"'))
@@ -491,6 +498,8 @@ def main_compare() -> None:
     for pid, wid in zip(pc_ids, web_ids):
         a = json.loads((PC_DATA / "games" / f"{pid}.json").read_text(encoding="utf-8"))
         b = json.loads((WEB_DATA / "games" / f"{wid}.json").read_text(encoding="utf-8"))
+        if a.get("play_mode") not in {g["settings"]["play_mode"] for g in GAMES.values()}:
+            problems.append(f"牌譜 {pid} の play_mode が {a.get('play_mode')}")
         if strip_record(a) != strip_record(b):
             rec_bad += 1
             diff = [k for k in sorted(set(a) | set(b)) if strip_record(a).get(k) != strip_record(b).get(k)]
@@ -626,7 +635,7 @@ def main_pure() -> None:
 
         bots: list[TsumogiriBot] = []
 
-        def make_bot(seat: int, role: str) -> TsumogiriBot:
+        def make_bot(seat: int, role: str, play_mode: str = "standard") -> TsumogiriBot:
             bots.append(TsumogiriBot(seat, role))
             return bots[-1]
 

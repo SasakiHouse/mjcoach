@@ -2,7 +2,7 @@
 //
 // 受け取る物（どれも rid 付き。答えは {rid, value} か {rid, error}。届いた順に 1 つずつ処理する）:
 //   {t:"init", moduleUrl, modelBytes, wasmBinary, bot, topK}   Mikiri と重みを読む
-//   {t:"new", sid, seat, outcome}                              席を作る（sid は呼ぶ側が決めた番号）
+//   {t:"new", sid, seat, outcome, bot}                         席を作る（sid は呼ぶ側が決めた番号。bot はボット ID）
 //   {t:"feed", sid, json, outcome}                             通知 1 つ → Mikiri の答え（JSON の文字列）
 //   {t:"free", sid}                                            席を消す
 
@@ -19,7 +19,7 @@ async function handle(m) {
     return miai.initMs;
   }
   if (!miai) throw new Error("Miai のワーカーがまだ読み込んでいない");
-  if (m.t === "new") { ids.set(m.sid, miai.sessionNew(m.seat, m.outcome)); return m.sid; }
+  if (m.t === "new") { ids.set(m.sid, miai.sessionNew(m.seat, m.outcome, m.bot)); return m.sid; }
   if (m.t === "feed") {
     const id = ids.get(m.sid);
     if (id === undefined) throw new Error(`Miai の席 ${m.sid} が無い`);

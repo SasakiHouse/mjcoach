@@ -12,8 +12,13 @@
 
 評価値の差は Miai の pt（順位点込みの半荘の点）。Mortal の頃の牌譜（coach_engine が無い物）は
 目盛りが違うので数えない（skipped で数だけ返す）。
+
+AI の打ち方のモード（play_modes.py）ごとに、Miai の推奨も pt の目盛りも違う。play_mode を渡すと、
+そのモードで打った牌譜だけを数える（モードの無い牌譜はラス回避。いつもボット C で打っていた頃の物）。
 """
 from __future__ import annotations
+
+from . import play_modes
 
 ENGINE = "miai"
 MAX_GAMES = 50          # 新しい方からこの数まで（スマホで全部読むと重いので）
@@ -120,16 +125,24 @@ def _kyoku_of(rec: dict, i: int) -> int:
     return n
 
 
-def analyze(records: list[tuple[str, dict]]) -> dict:
-    """records: (牌譜の id, 牌譜) の並び（新しい順）。/api/trends の中身を返す。"""
+def analyze(records: list[tuple[str, dict]], play_mode: str | None = None) -> dict:
+    """records: (牌譜の id, 牌譜) の並び（新しい順）。/api/trends の中身を返す。
+
+    play_mode: そのモードの牌譜だけ数える（None はすべてのモード）。mode_games はモードごとの牌譜の数（絞る前）。
+    """
     used = skipped = 0
+    mode_games = {k: 0 for k in play_modes.KEYS}
     stats = {key: {"n": 0, "same": 0, "loss": 0.0, "bad": 0, "patterns": {}, "worst": []} for key, _ in CATEGORIES}
     for game_id, rec in records:
         if rec.get("coach_engine") != ENGINE:
             skipped += 1
             continue
+        mode = play_modes.record_mode(rec)
+        mode_games[mode] += 1
+        if play_mode is not None and mode != play_mode:
+            continue
         if used >= MAX_GAMES:
-            break
+            continue   # 数えるのはここまで（モードごとの数 mode_games は最後まで数える）
         used += 1
         for r in rec.get("coach") or []:
             try:
@@ -184,4 +197,5 @@ def analyze(records: list[tuple[str, dict]]) -> dict:
         "avg_loss": round(total_loss / total_n, 4) if total_n else None,
         "categories": cats, "weak": [c["key"] for c in weak],
         "min_decisions": MIN_DECISIONS, "max_games": MAX_GAMES,
+        "play_mode": play_mode or "all", "mode_games": mode_games,
     }

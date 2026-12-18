@@ -48,8 +48,9 @@ class Harness:
         self.log.append(m)
         self.q.put_nowait(m)
 
-    def _make_bot(self, seat: int, role: str) -> TsumogiriBot:
+    def _make_bot(self, seat: int, role: str, play_mode: str) -> TsumogiriBot:
         self.bots.append(TsumogiriBot(seat, role))
+        self.bots[-1].play_mode = play_mode
         return self.bots[-1]
 
     async def _sleep(self, sec: float) -> None:
@@ -296,3 +297,45 @@ def test_speed_default_is_very_fast():
     # 新しい版で「標準」を選んで保存した物はそのまま
     saved = settings_mod.update(settings_mod.merge({}), {"speed": 1.0})
     assert settings_mod.merge(saved)["speed"] == 1.0
+
+
+def test_play_mode_flows_to_bots_and_record():
+    """選んだモードは次の対局の 4 体に渡り、牌譜に残る。対局の途中で変えても、その対局は始めのモードのまま。"""
+    from mjcoach import settings as settings_mod
+
+    async def main():
+        h = Harness()
+        hello = h.ws.hello()
+        assert hello["settings"]["play_mode"] == "standard"
+        assert [m["key"] for m in hello["play_modes"]] == ["standard", "top", "top2", "avoid4", "raw"]
+        assert all(m["label"] and m["desc"] and m["bonus"].startswith("順位ボーナス") for m in hello["play_modes"])
+        await h.ws.handle({"cmd": "settings", "patch": {"play_mode": "top2", "speed": 0.0}})
+        assert h.ws.store.load_settings()["play_mode"] == "top2"
+        await h.ws.handle({"cmd": "new_game"})
+        p = await h.next("prompt")
+        assert [b.play_mode for b in h.bots] == ["top2"] * 4
+        await h.ws.handle({"cmd": "settings", "patch": {"play_mode": "raw"}})   # 対局の途中で変える
+        await h.answer(p)
+        while True:
+            m = await asyncio.wait_for(h.q.get(), 30)
+            if m["t"] == "prompt":
+                await h.answer(m)
+            elif m["t"] == "kyoku_end":
+                await h.ws.handle({"cmd": "continue"})
+            elif m["t"] in ("game_end", "error"):
+                break
+        assert m["t"] == "game_end"
+        assert h.ws.store.load_game(m["id"])["play_mode"] == "top2"
+        assert (await h.ws.api("/api/games"))[0]["play_mode"] == "top2"
+        assert (await h.ws.api("/api/trends?mode=top2"))["play_mode"] == "top2"
+        t = await h.ws.api("/api/trends?mode=raw")
+        assert t["games"] == 0 and t["mode_games"]["top2"] == 1
+        assert (await h.ws.api("/api/trends"))["play_mode"] == "all"
+        # 次の対局は新しいモード
+        await h.ws.handle({"cmd": "new_game"})
+        await h.next("prompt")
+        assert [b.play_mode for b in h.bots[-4:]] == ["raw"] * 4
+        await h.ws.close()
+
+    run(main())
+    assert settings_mod.merge({"speed": 0.5})["play_mode"] == "standard"
