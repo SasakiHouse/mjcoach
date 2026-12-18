@@ -183,6 +183,14 @@
         <label><input type="checkbox" id="set-sfx"> 効果音を鳴らす</label>
         <label><input type="checkbox" id="set-fx"> 鳴き・リーチ・和了の演出を出す</label>
       </div>
+      <div class="field" id="data-move" hidden>
+        <div class="label">牌譜と設定の書き出し・読み込み</div>
+        <button id="btn-export">ファイルに書き出す</button>
+        <button id="btn-import">ファイルから読み込む</button>
+        <input type="file" id="import-file" accept=".json,application/json" hidden>
+        <div id="data-status" class="small"></div>
+        <div class="muted small">ホーム画面のアプリを消すと、牌譜と設定も消えることがあります。消す前に書き出して「ファイル」などに保存し、入れ直した後に読み込むと戻ります。同じ牌譜は二重に入りません。</div>
+      </div>
       <div class="field">
         <div class="label">河の見方</div>
         <div class="muted small">暗い色の牌はツモ切り、明るい色の牌は手出しです。</div>
