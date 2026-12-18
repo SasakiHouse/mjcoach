@@ -10,7 +10,7 @@ PC 版と比べる時は、同じ種・同じ「自分の打ち方」で、
 を回し、画面に送った文の列を比べる。間（sleep）は実際には待たず、呼ばれた場所と長さを文の列に挟んで比べる。
 自分の打ち方は 4 通り（follow = ヒントの最善手 / noisy = 種つきの乱数で時々別の手・古い id・余計な continue /
 call = 鳴ける時は鳴く・時々できない手 / after = まとめて振り返り・でたらめ）。ほかに、対局の途中で
-やめる・やり直す・つなぎ直す（hello）場面も比べる。牌譜の保存と api（一覧・1 件・局の手順）も比べる。
+やめる・やり直す・つなぎ直す（hello）場面も比べる。牌譜の保存と api（一覧・1 件・局の手順・傾向）も比べる。
 
 設定と牌譜は _cache\\websession-check の中だけに置く（利用者の config\\settings.json・logs\\games は使わない）。
 """
@@ -270,7 +270,7 @@ class ProcBot:
     def __init__(self, seat: int, role: str) -> None:
         from mjcoach.miai import MiaiProcess
 
-        self.proc = MiaiProcess(seat, tag="web" + role)
+        self.proc = MiaiProcess(seat, tag=role)   # PC 版と同じ（"opp" は順位の見込みを出さない）
         self.closed = False
         ProcBot.made.append(self)
 
@@ -396,6 +396,7 @@ async def compare_api(pc_ids: list[str], web_ids: list[str], ws) -> tuple[int, i
             for reveal in (0, 1):
                 pairs.append((server.get_kyoku_steps(pid, k, reveal),
                               await ws.api(f"/api/games/{wid}/kyoku/{k}?reveal={reveal}"), f"局 {wid} {k} {reveal}"))
+    pairs.append((server.get_trends(), await ws.api("/api/trends"), "傾向"))
     pairs.append((server.get_game("no-such-game"), await ws.api("/api/games/no-such-game"), "無い牌譜"))
     pairs.append((server.get_game("..%5Cx"), await ws.api("/api/games/..%5Cx"), "おかしい id"))
     for p, w, label in pairs:
@@ -485,7 +486,7 @@ def main_compare() -> None:
         bad = compare_lists(pc["log"], web["log"])
         hb = compare_lists(pc["hellos"], web["hellos"])
         last = json.loads(web["log"][-1])
-        left = [b for b in ProcBot.made if not b.closed or b.proc.proc.poll() is None]
+        left = [b for b in ProcBot.made if not b.closed or b.proc.session is not None]
         ok_web = (web["task"] is None and web["other_tasks"] == 0 and web["gen_state"] == "GEN_CLOSED"
                   and all(b is None for b in web["bots"]) and not left and last.get("t") == "stopped")
         ok_pc = not pc["thread_alive"] and not pc["agents_left"] and json.loads(pc["log"][-1]).get("t") == "stopped"
@@ -523,7 +524,7 @@ def main_compare() -> None:
         n_stop = len(log)
         await asyncio.sleep(2.0)
         others = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
-        left = [b for b in ProcBot.made if not b.closed or b.proc.proc.poll() is None]
+        left = [b for b in ProcBot.made if not b.closed or b.proc.session is not None]
         ok = (len(log) == n_stop and json.loads(log[-1])["t"] == "stopped" and not others and not left
               and ws._gen is not None and inspect.getgeneratorstate(ws._gen) == "GEN_CLOSED")
         print(f"[Web だけ: 間の最中にやめる] 止めるのにかかった {dt * 1000:.0f} ms、止めた後に来た文 {len(log) - n_stop}、"

@@ -328,6 +328,16 @@ class WebSession:
         if segs == ["api", "games"]:
             metas = await _maybe_await(self.store.list_games())
             return 200, core.sort_game_metas(list(metas))
+        if segs == ["api", "trends"]:
+            from .trends import analyze
+
+            metas = core.sort_game_metas(list(await _maybe_await(self.store.list_games())))
+            recs = []
+            for m in metas[:core.TRENDS_READ]:
+                rec = await self._load_record(str(m.get("id", "")))
+                if rec is not None:
+                    recs.append((m["id"], rec))
+            return 200, analyze(recs)
         if len(segs) == 3 and segs[:2] == ["api", "games"]:
             rec = await self._load_record(segs[2])
             if rec is None:

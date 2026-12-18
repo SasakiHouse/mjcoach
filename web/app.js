@@ -1098,14 +1098,83 @@ async function loadGames() {
   });
 }
 
-async function openGame(id) {
+// ---------------------------------------------------------------- 傾向（たまった牌譜から、Miai とずれやすい場面）
+const pct = (x) => `${Math.round(x * 100)}%`;
+const ptx = (x) => x.toFixed(2);
+
+async function loadTrends() {
+  const box = $("#trends-box");
+  let t;
+  try { t = await apiGet("/api/trends"); } catch (e) { box.replaceChildren(el("p", "muted", "読み込めませんでした。")); return; }
+  renderTrends(t);
+}
+
+function renderTrends(t) {
+  const box = $("#trends-box");
+  box.replaceChildren();
+  if (!t || t.error) { box.append(el("p", "muted", "読み込めませんでした。")); return; }
+  if (!t.decisions) {
+    box.append(el("p", "muted", "まだ数えられる牌譜がありません。半荘を打つと、自分の判断が Miai とずれやすい場面をここにまとめます。"));
+    if (t.skipped_old) box.append(el("p", "muted small", `Mortal の頃の牌譜 ${t.skipped_old} 件は、評価の目盛りが違うので数えていません。`));
+    return;
+  }
+  box.append(el("p", "", `新しい方から ${t.games} 半荘、自分の判断 ${t.decisions} 回のうち、Miai と同じ手は ${pct(t.same_rate)}。1 回あたりの損は平均 ${ptx(t.avg_loss)} pt です。`));
+  if (t.games < 3) box.append(el("p", "muted small", "まだ牌譜が少ないので、たまたまの結果かもしれません。半荘を重ねるほど確かになります。"));
+
+  const byKey = Object.fromEntries(t.categories.map((c) => [c.key, c]));
+  if (t.weak.length) {
+    box.append(el("h3", "", "弱いところ（1 回あたりの損が大きい場面）"));
+    t.weak.forEach((k) => box.append(weakCard(byKey[k])));
+  } else {
+    box.append(el("p", "muted", `どの場面も判断が ${t.min_decisions} 回に届いていないか、損がほとんどありません。もう少し打つと弱いところが分かります。`));
+  }
+
+  box.append(el("h3", "", "場面ごとの成績"));
+  const tbl = el("table", "facts trends");
+  const head = el("tr");
+  ["場面", "判断", "一致", "損/回", "悪手"].forEach((h) => head.append(el("th", "", h)));
+  tbl.append(head);
+  t.categories.forEach((c) => {
+    const tr = el("tr", t.weak.includes(c.key) ? "weak" : "");
+    [c.name, String(c.n), pct(c.same_rate), ptx(c.avg_loss), String(c.bad)].forEach((v) => tr.append(el("td", "", v)));
+    tbl.append(tr);
+  });
+  box.append(tbl);
+  box.append(el("p", "muted small", "損は、Miai の推奨と自分の手の評価値の差（順位点込みの pt）。おすすめは Miai の判断の傾向で、いつも正しいとは限りません。"));
+  if (t.skipped_old) box.append(el("p", "muted small", `Mortal の頃の牌譜 ${t.skipped_old} 件は、評価の目盛りが違うので数えていません。`));
+}
+
+function weakCard(c) {
+  const card = el("div", "card trend");
+  card.append(el("div", "verdict", `${c.name}`));
+  card.append(el("p", "small muted", `判断 ${c.n} 回・Miai と一致 ${pct(c.same_rate)}・1 回あたりの損 ${ptx(c.avg_loss)} pt`));
+  const p = c.patterns[0];
+  if (p) {
+    card.append(el("p", "", `よくあるずれ: ${p.label}（${p.n} 回）`));
+    card.append(el("p", "advice", p.advice));
+  }
+  if (c.examples.length) {
+    card.append(el("div", "small muted", "損の大きかった局面（押すと牌譜のその場面を開きます）"));
+    c.examples.forEach((x) => {
+      const it = el("div", "flag-item");
+      const when = (x.started_at || "").replace("T", " ").slice(5, 16);
+      it.append(el("span", "small muted", when), el("span", "", `${x.kyoku || ""} ${x.junme ? x.junme + " 巡目" : ""}`.trim()));
+      it.append(el("span", "", `あなた: ${x.actual}`), el("span", "", `Miai: ${x.best}`), el("span", "tag bad", `-${ptx(x.diff)}`));
+      it.addEventListener("click", () => { showTab("games"); openGame(x.game, x.kyoku_n, x.i); });
+      card.append(it);
+    });
+  }
+  return card;
+}
+
+async function openGame(id, kyokuN, gotoI) {
   const rec = await apiGet(`/api/games/${id}`);
   if (rec.error) return;
   viewer.rec = rec;
   $("#games-list").hidden = true; $("#viewer").hidden = false;
   const sel = $("#v-kyoku"); sel.replaceChildren();
   rec.kyokus.forEach((k) => { const o = el("option", "", k.name); o.value = k.n; sel.append(o); });
-  await openKyoku(0);
+  await openKyoku(kyokuN || 0, gotoI);
 }
 
 async function openKyoku(n, gotoI) {
@@ -1186,6 +1255,7 @@ function showTab(name, keepView) {
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
   $$(".tab").forEach((t) => t.classList.toggle("on", t.id === "tab-" + name));
   if (name === "games" && !viewer.rec) loadGames();
+  if (name === "trends") loadTrends();
   if (name === "settings" && settings && settings.llm.enabled) send({ cmd: "llm_status" });
   if (name !== "games" && !keepView && viewing && viewing.label.startsWith("牌譜")) { viewing = null; render(); }
 }

@@ -335,6 +335,19 @@ def _load_record(game_id: str) -> dict | None:
     return core.read_record(GAMES_DIR, game_id)
 
 
+@app.get("/api/trends")
+def get_trends() -> JSONResponse:
+    """たまった牌譜から、Miai とずれやすい場面をまとめる（傾向のタブ）。"""
+    from .trends import analyze
+
+    recs = []
+    for m in core.read_game_metas(GAMES_DIR)[:core.TRENDS_READ]:
+        rec = _load_record(str(m.get("id", "")))
+        if rec is not None:
+            recs.append((m["id"], rec))
+    return JSONResponse(analyze(recs))
+
+
 @app.get("/api/games/{game_id}")
 def get_game(game_id: str) -> JSONResponse:
     rec = _load_record(game_id)

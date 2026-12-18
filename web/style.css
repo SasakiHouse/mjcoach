@@ -528,3 +528,9 @@ table.facts th { color: var(--muted); font-weight: 400; }
 .field input[type="number"], .field input[type="text"], .field select, #viewer select { padding: 5px 8px; font: inherit;
   border: 1px solid #3c4a5e; border-radius: 8px; max-width: 100%; background: #121821; color: var(--ink); }
 #hint-box { border: 1px solid #2f8fbf; background: #14283a; border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; }
+
+/* 傾向のタブ */
+.card.trend .advice { margin: 4px 0 8px; line-height: 1.65; color: #dfe7f1; }
+.card.trend .flag-item { margin-top: 6px; }
+table.facts.trends td:not(:first-child), table.facts.trends th:not(:first-child) { text-align: right; }
+table.facts.trends tr.weak td { color: #ffb4b4; font-weight: 700; }

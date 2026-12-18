@@ -56,7 +56,7 @@ SOURCE_URL = "https://github.com/SasakiHouse/mjcoach"
 
 # ワーカーの中の Python が使う mjcoach のモジュール（websession が読み込む物。agents・server・llm・replay・review_log は使わない）
 MJCOACH = ["__init__", "coach", "facts", "game", "kyoku", "legal", "miai", "scoring", "session_core", "settings",
-           "table", "tiles", "view", "websession"]
+           "table", "tiles", "trends", "view", "websession"]
 WEB = ["app.js", "style.css", "phone.css", "phone.js", "icon.png"]
 MOBILE_WEB = ["mjworker.js", "mjcore.js", "mjcore.wasm", "mjmiai.js", "mjmiai_worker.js", "mjoffline.js"]
 # Mikiri の WebAssembly 版（mobile\\web\\mikiri\\ → mikiri\\。mikiri.js が同じフォルダの mikiri.wasm・mikiri.json を読む）

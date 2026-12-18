@@ -254,6 +254,7 @@ def slim_review(r: dict) -> dict:
 def finish_record(record: dict, reviews: list[dict], settings: dict) -> None:
     """牌譜に、コーチの評価と、その時の設定を足す。"""
     record["coach"] = reviews
+    record["coach_engine"] = "miai"   # 評価値の目盛り（Miai の pt）。Mortal の頃の牌譜には無い（傾向では数えない）
     record["settings"] = {k: settings[k] for k in ("mode", "hint", "threshold")}
 
 
@@ -324,6 +325,9 @@ def game_detail(game_id: str, rec: dict) -> dict:
                    for n, k in enumerate(rec["kyokus"])],
         "reviews": [slim_review(r) for r in rec.get("coach") or []],
     }
+
+
+TRENDS_READ = 80   # 傾向のために読む牌譜の数（新しい方から。Mortal の頃の物も混ざるので、数える上限より少し多め）
 
 
 def kyoku_steps(rec: dict, n: int, reveal: int = 0) -> dict | None:

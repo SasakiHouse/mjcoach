@@ -1,0 +1,70 @@
+"""傾向（mjcoach.trends）: 判断を場面に分け、ずれ方と弱いところを出す。"""
+from mjcoach import trends
+
+
+def cand(kind, text="", q=0.0):
+    return {"kind": kind, "tiles": [], "text": text or kind, "q": q, "label": kind}
+
+
+def review(kinds, actual, best, diff, *, threats=(), fa=None, fb=None, i=10, bad=None):
+    a = cand(actual, f"{actual}-a")
+    b = a if actual == best and diff == 0 else cand(best, f"{best}-b")
+    return {"i": i, "kyoku": "東1局", "junme": 5, "candidates": [cand(k) for k in kinds],
+            "actual": a, "best": b, "diff": diff, "same": diff == 0 and actual == best,
+            "bad": (diff >= 0.3) if bad is None else bad, "reasons": ["理由"],
+            "facts": {"threats": list(threats), "actual": fa or {}, "best": fb or {}}}
+
+
+def rec(reviews, engine="miai", started="2026-12-18T10:00:00"):
+    return {"coach_engine": engine, "started_at": started, "coach": reviews,
+            "kyokus": [{"index": 0}, {"index": 50}]}
+
+
+def test_category_and_pattern():
+    r = review(["dahai", "reach"], "dahai", "reach", 0.5)
+    assert trends.category(r) == "riichi" and trends.pattern(r, "riichi") == "riichi_skip"
+    r = review(["pass", "pon"], "pass", "pon", 0.4)
+    assert trends.category(r) == "call" and trends.pattern(r, "call") == "call_skip"
+    r = review(["pass", "hora"], "pass", "hora", 1.0)
+    assert trends.category(r) == "agari" and trends.pattern(r, "agari") == "agari_skip"
+    r = review(["dahai"], "dahai", "dahai", 0.4, threats=["下家のリーチ"],
+               fa={"danger": [{"rank": 4.0}]}, fb={"danger": [{"rank": 0.0}]})
+    assert trends.category(r) == "push" and trends.pattern(r, "push") == "push_over"
+    r = review(["dahai"], "dahai", "dahai", 0.2, fa={"shanten": 2, "ukeire": 20}, fb={"shanten": 1, "ukeire": 10})
+    assert trends.category(r) == "build" and trends.pattern(r, "build") == "build_back"
+    r = review(["dahai"], "dahai", "dahai", 0.0)
+    assert trends.pattern(r, trends.category(r)) is None
+
+
+def test_analyze_weak_and_examples():
+    riichi = [review(["dahai", "reach"], "dahai", "reach", 0.6, i=60 + n) for n in range(5)]
+    build = [review(["dahai"], "dahai", "dahai", 0.0) for _ in range(10)]
+    old = rec([review(["dahai", "reach"], "dahai", "reach", 9.0)], engine=None)
+    out = trends.analyze([("g2", rec(riichi + build)), ("g1", old)])
+    assert out["games"] == 1 and out["skipped_old"] == 1 and out["decisions"] == 15
+    assert out["weak"] == ["riichi"]
+    c = next(c for c in out["categories"] if c["key"] == "riichi")
+    assert c["n"] == 5 and c["same_rate"] == 0 and c["bad"] == 5
+    assert c["patterns"][0]["key"] == "riichi_skip"
+    ex = c["examples"][0]
+    assert ex["game"] == "g2" and ex["kyoku_n"] == 1 and ex["i"] >= 60
+    assert len(c["examples"]) == trends.N_EXAMPLES
+
+
+def test_analyze_needs_min_decisions():
+    few = [review(["pass", "pon"], "pass", "pon", 2.0) for _ in range(trends.MIN_DECISIONS - 1)]
+    out = trends.analyze([("g", rec(few))])
+    assert out["weak"] == [] and out["decisions"] == len(few)
+
+
+def test_analyze_empty():
+    out = trends.analyze([])
+    assert out["decisions"] == 0 and out["same_rate"] is None and out["categories"] == []
+
+
+def test_finish_record_marks_engine():
+    from mjcoach import session_core as core
+    from mjcoach.settings import DEFAULTS
+    r = {}
+    core.finish_record(r, [], dict(DEFAULTS))
+    assert r["coach_engine"] == trends.ENGINE
