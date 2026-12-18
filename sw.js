@@ -12,9 +12,9 @@
 //                        （対局の途中で中身が入れ替わらないように、skipWaiting はしない）。
 //   読み込み（fetch）    FILES にあるファイルは、しまってある物を返す。無ければネットから。
 //                        ? 以下（?seed=N など）は見ないで名前だけで探し、応答の URL は頼まれた URL のままにする。
-const VERSION = "36f9da45a700";
+const VERSION = "72c0c4b89006";
 const FILES = {
- "app.js": "e747c3c611f29f42",
+ "app.js": "3cffbb8bce46bd55",
  "icon-180.png": "b0bd4e240465f7b9",
  "icon-192.png": "c80e94b821b0d14f",
  "icon-512.png": "ae8810c67d834933",
@@ -49,7 +49,7 @@ const FILES = {
  "pyodide/pyodide.asm.wasm": "e14d49ceca9b4a0e",
  "pyodide/pyodide.esm.js": "1bb8cc14f9405aaa",
  "pyodide/python_stdlib.zip": "2bd3394a145bfbbe",
- "style.css": "f4a2d61017c374f0",
+ "style.css": "88ad47350b543fa4",
  "tiles/Chun.svg": "6f4a1390d3cd9586",
  "tiles/Haku.svg": "54539e97df69cda5",
  "tiles/Hatsu.svg": "bffb3020921665f4",

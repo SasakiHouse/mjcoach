@@ -646,9 +646,14 @@ function meldEl(m, owner) {
   rest.sort((a, b) => tileOrder(a) - tileOrder(b));
   const at = rel === 3 ? 0 : rel === 2 ? 1 : rest.length;
   const seq = rest.map((p) => tileEl(p));
-  const side = [tileEl(called, "side")];
-  if (added) side.push(tileEl(added, "side"));
-  seq.splice(at, 0, ...side);
+  // 加槓: 足した牌は、横にした鳴いた牌の上（卓の奥側）に重ねる。横に 2 枚並べない
+  let side = tileEl(called, "side");
+  if (added) {
+    const stack = el("div", "kstack");
+    stack.append(tileEl(added, "side"), side);
+    side = stack;
+  }
+  seq.splice(at, 0, side);
   seq.forEach((t) => box.append(t));
   return box;
 }

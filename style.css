@@ -184,6 +184,9 @@ button:disabled { opacity: .45; cursor: default; }
 .flat .tsumo { margin-left: calc(var(--tw) * 0.35); }
 .melds { display: flex; align-items: flex-end; gap: calc(var(--tw) * 0.28); }
 .meld { display: flex; align-items: flex-end; gap: calc(var(--tw) * 0.03); }
+/* 加槓: 横向きの 2 枚を縦に重ねる（上 = 足した牌、下 = 鳴いた牌） */
+.meld .kstack { display: flex; flex-direction: column; align-self: flex-end; gap: calc(var(--tw) * 0.03); }
+.meld .kstack .tile.side { align-self: auto; }
 
 /* リーチ棒（卓の上、中央の箱の外側） */
 .stick { position: absolute; left: 50%; top: 50%; width: calc(var(--P) * 0.118); height: calc(var(--P) * 0.012);
