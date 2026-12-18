@@ -12,13 +12,13 @@
 //                        （対局の途中で中身が入れ替わらないように、skipWaiting はしない）。
 //   読み込み（fetch）    FILES にあるファイルは、しまってある物を返す。無ければネットから。
 //                        ? 以下（?seed=N など）は見ないで名前だけで探し、応答の URL は頼まれた URL のままにする。
-const VERSION = "60570204b157";
+const VERSION = "de99d9e1de05";
 const FILES = {
  "app.js": "93959dc21dede7e0",
- "icon-180.png": "3797052077fc9fa4",
- "icon-192.png": "be917c895e886953",
- "icon-512.png": "537faf737864837b",
- "icon-maskable-512.png": "c435977c4674543e",
+ "icon-180.png": "05bf57450334311b",
+ "icon-192.png": "abf0faf5c937a8ff",
+ "icon-512.png": "55bad187c6047f5b",
+ "icon-maskable-512.png": "466f2e188021dbea",
  "icon.png": "f88262a9badc422b",
  "index.html": "56c7b47d54d0f023",
  "licenses/AGPL-3.0.txt": "8486a10c4393cee1",
