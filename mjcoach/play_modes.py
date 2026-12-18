@@ -129,3 +129,12 @@ def ensure_bot_config(path: Path) -> bool:
             raise RuntimeError(f"{path} にボット {', '.join(add)} を書き足せない: {ex}") from None
     check_bot_config(path)
     return bool(add)
+
+
+def judge_threshold(threshold: float, key: str | None) -> float:
+    """設定の悪手の閾値（pt。ラス回避＝今までのボット C の目盛り）を、このモードの pt の目盛りに直す。
+
+    Miai の評価値は、モデルの単位 × pt_per_unit(重み) が pt。モードで pt_per_unit が違う（素点重視は
+    約 1.04、ほかは 13〜16）ので、pt のまま同じ閾値で比べると素点重視ではほとんど悪手にならない。
+    モデルの単位で同じ大きさの差を悪手とみなすように、閾値を pt_per_unit の比で直す。"""
+    return threshold * pt_per_unit(get(key)["weights"]) / pt_per_unit(get(LEGACY)["weights"])

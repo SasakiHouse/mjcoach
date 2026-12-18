@@ -282,7 +282,8 @@ class Session:
         if reaction is None:
             reaction = self._ask(legal, coach_reply, view)
 
-        review = core.make_review(legal, coach_reply, reaction, float(self.settings["threshold"]), view,
+        threshold = play_modes.judge_threshold(float(self.settings["threshold"]), self.play_mode)
+        review = core.make_review(legal, coach_reply, reaction, threshold, view,
                                   len(self.game.events), self.names)
         if review is not None:
             self.reviews.append(review)
