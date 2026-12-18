@@ -7,7 +7,7 @@
   write_sw(out)        sw.js: mobile\\web\\sw.js のひな形に、ファイルの一覧（名前と中身の印）と版を埋める。
                        ほかのファイルを全部置き終わった後、最後に呼ぶ
 
-絵は scripts\\make_icon.py の牌（自前で描いた「中」）を、卓の色の地に置く。
+絵は scripts\\icon_art.py（黒い地に、図形で描いた「中」の牌と ▼。書体は使わない）。
 """
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import make_icon  # noqa: E402
+import icon_art  # noqa: E402
 
 PROJ = Path(__file__).resolve().parents[1]
 SW_TEMPLATE = PROJ / "mobile" / "web" / "sw.js"
@@ -37,27 +37,13 @@ HEAD_TAGS = f"""<!-- スマホ単体版（scripts/build_mobile.py が足した�
 """
 
 
-def _icon(size: int, tile: float) -> Image.Image:
-    """卓の色の地（真ん中が明るい緑）に、牌の絵を幅の tile 倍で置く。角は丸めない（丸めるのは端末の側）。"""
-    big = size * 2
-    img = Image.new("RGB", (big, big), (21, 83, 63))
-    d = ImageDraw.Draw(img)
-    steps = 48
-    for i in range(steps):   # 外から中へ、少しずつ明るい円を重ねる
-        t = i / (steps - 1)
-        r = int(big * 0.78 * (1 - t) + big * 0.05)
-        c = tuple(int(a + (b - a) * t) for a, b in zip((21, 83, 63), (47, 154, 120)))
-        cx, cy = big // 2, int(big * 0.46)
-        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=c)
-    t_img = make_icon.draw(int(big * tile))
-    # make_icon の牌は上に寄っている（下に厚みの分の空き）ので、少し下げて真ん中に見せる
-    img.paste(t_img, ((big - t_img.width) // 2, (big - t_img.height) // 2 + int(big * tile * 0.03)), t_img)
-    return img.resize((size, size), Image.LANCZOS)
+def _icon(size: int, scale: float) -> Image.Image:
+    return icon_art.draw(size, scale)
 
 
 def make_icons(out: Path) -> list[str]:
-    files = {"icon-180.png": (180, 0.82), "icon-192.png": (192, 0.82), "icon-512.png": (512, 0.82),
-             "icon-maskable-512.png": (512, 0.62)}
+    files = {"icon-180.png": (180, 1.0), "icon-192.png": (192, 1.0), "icon-512.png": (512, 1.0),
+             "icon-maskable-512.png": (512, 0.72)}
     for name, (size, tile) in files.items():
         _icon(size, tile).save(out / name, optimize=True)
     return list(files)
