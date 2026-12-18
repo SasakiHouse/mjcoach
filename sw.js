@@ -12,13 +12,13 @@
 //                        （対局の途中で中身が入れ替わらないように、skipWaiting はしない）。
 //   読み込み（fetch）    FILES にあるファイルは、しまってある物を返す。無ければネットから。
 //                        ? 以下（?seed=N など）は見ないで名前だけで探し、応答の URL は頼まれた URL のままにする。
-const VERSION = "72c0c4b89006";
+const VERSION = "4f5b102485b3";
 const FILES = {
  "app.js": "3cffbb8bce46bd55",
- "icon-180.png": "b0bd4e240465f7b9",
- "icon-192.png": "c80e94b821b0d14f",
- "icon-512.png": "ae8810c67d834933",
- "icon-maskable-512.png": "ad6ffaa908122a76",
+ "icon-180.png": "155e05887477bd77",
+ "icon-192.png": "7873201e49a19899",
+ "icon-512.png": "d4995be16756e6b2",
+ "icon-maskable-512.png": "34c0e6bfcf789972",
  "icon.png": "f88262a9badc422b",
  "index.html": "e46679da106053cb",
  "licenses/AGPL-3.0.txt": "8486a10c4393cee1",
@@ -35,13 +35,13 @@ const FILES = {
  "mikiri/mikiri.js": "edcde50331b2c4a4",
  "mikiri/mikiri.json": "7ddfeddcaea83c98",
  "mikiri/mikiri.wasm": "07c63839d2064329",
- "mjapp.zip": "94edb69a66fb1e9d",
+ "mjapp.zip": "c86ef13e85a18f6a",
  "mjcore.js": "d63ea6fe5354e14d",
  "mjcore.wasm": "46a870079d440625",
- "mjmiai.js": "ef6f7daf9ab68339",
- "mjmiai_worker.js": "e002d4f3c14d00db",
+ "mjmiai.js": "cf7e8216bff7b1c8",
+ "mjmiai_worker.js": "7dec6883162d7c6a",
  "mjoffline.js": "7d85a5e12c73cd5b",
- "mjworker.js": "548135c8bbf8eaa4",
+ "mjworker.js": "f20d41cea49d1c27",
  "phone.css": "26d0f64ed139bcfb",
  "phone.js": "daaad8b6743906f0",
  "pyodide/pyodide-lock.json": "5dc2fc119108bc14",
