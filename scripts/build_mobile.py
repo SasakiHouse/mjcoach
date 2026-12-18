@@ -257,7 +257,8 @@ Miai Model License 1.0（miai\\MODEL-LICENSE.txt）の条件で配っていま�
 ■ Mikiri v2612（Miai の推論エンジン。mikiri\\）
   https://github.com/nanomena/mikiri
   ライセンス: MIT（licenses\\Mikiri-LICENSE.txt）
-  bindings\\web を Emscripten でビルドした物です（コードは変えていません。mikiri.mjs → mikiri.js に名前だけ変更）。
+  bindings\\web を Emscripten でビルドした物です（mikiri.mjs → mikiri.js に名前を変更。行列の掛け算 linear_f32 だけ、
+  答えが同じまま速い麻雀コーチの版 mobile\\mikiri\\linear_wasm_rows.cpp に差し替え。ほかのコードは変えていません）。
 
 ■ Mortal（mjcore.wasm の元）
   作者: Equim-chan    https://github.com/Equim-chan/Mortal
