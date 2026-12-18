@@ -3,10 +3,10 @@
 使い方（プロジェクトのフォルダで、先に . .\\scripts\\env.ps1 を読み込む）:
 
   python scripts\\reasons_check.py collect [半荘の数=40] [局面の数=300]
-      logs\\selfplay\\ の Mortal 4 体の自動対局の牌譜を、コーチ役の Mortal（4 席ぶん同時に起こす）で
-      もう一度評価し、「Mortal の最善手より評価値が 2.0 以上低い別の合法手を選んだことにする」局面を集める。
+      logs\\selfplay\\ の自動対局の牌譜を、コーチ役の Miai（4 席ぶん同時に起こす）で
+      もう一度評価し、「Miai の最善手より評価値が 0.3 pt 以上低い別の合法手を選んだことにする」局面を集める。
       打牌・リーチ・鳴き（と、あれば和了の見逃し・槓）が混ざるように選ぶ。
-      結果は _cache\\reasons_check\\positions.json（次の check は Mortal なしで何度でも動く）。
+      結果は _cache\\reasons_check\\positions.json（次の check は Miai なしで何度でも動く）。
       ついでに、牌譜に保存されている評価値（decisions の meta）とコーチの評価値が同じかも数える。
 
   python scripts\\reasons_check.py check [--before _cache\\reasons_check\\facts_before.py] [--read 20]
@@ -45,7 +45,7 @@ from mjcoach.tiles import counts34, dora_of, idx34, ja, short, MJAI_TILES  # noq
 OUT_DIR = PROJ / "_cache" / "reasons_check"
 POS_FILE = OUT_DIR / "positions.json"
 FALLBACK = "評価値の差のみ"
-GAP = 2.0
+GAP = 0.3   # Miai の評価値（pt）。Mortal の頃は 2.0
 
 
 # ---------------------------------------------------------------- collect
@@ -73,7 +73,7 @@ def _choose_alt(cands: list[dict], best: dict) -> dict | None:
 
 
 def collect(n_games: int, n_pos: int) -> None:
-    from mjcoach.agents import MortalProcess
+    from mjcoach.miai import MiaiProcess
 
     files = sorted((PROJ / "logs" / "selfplay").glob("selfplay_*.json"))[:n_games]
     found: list[dict] = []
@@ -83,7 +83,7 @@ def collect(n_games: int, n_pos: int) -> None:
         rec = json.loads(path.read_text(encoding="utf-8"))
         events = rec["events"]
         stored = {(d["i"], d["seat"]): d.get("meta") for d in rec.get("decisions", [])}
-        coaches = [MortalProcess(s, threads=4, tag="rcheck") for s in range(4)]
+        coaches = [MiaiProcess(s, tag="rcheck") for s in range(4)]
         table = None
         try:
             for i, ev in enumerate(events):

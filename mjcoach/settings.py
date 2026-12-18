@@ -9,12 +9,16 @@ from . import SETTINGS_PATH  # 置き場所は mjcoach\__init__.py（確認用�
 DEFAULTS: dict = {
     # 指摘の出し方: "instant" = その場で指摘 / "after" = 対局後にまとめて振り返り
     "mode": "instant",
-    # 打つ前に Mortal の推奨を見せるか（初期はオフ）
+    # 打つ前に Miai の推奨を見せるか（初期はオフ）
     "hint": False,
-    # 悪手とみなす評価値の差。自分の手と Mortal の推奨の差がこれ以上なら指摘する。
-    # 目安（利用者の実戦 1 半荘・判断 183 回を採点した結果、2026-12-10）:
-    #   1.0 以上 = 36 回、1.5 以上 = 26 回、2.0 以上 = 17 回、3.0 以上 = 7 回
-    "threshold": 2.0,
+    # 悪手とみなす評価値の差。自分の手と Miai の推奨の差がこれ以上なら指摘する。
+    # 評価値は Miai が見積もった「この手を選んだ後の順位点の期待値」（天鳳の段位戦に近い順位点。単位 pt）。
+    # 目安（Mortal 582500 同士の牌譜 4 半荘・東家の判断 516 回を Miai で採点、2026-12-18）:
+    #   0.1 以上 = 52 回、0.2 以上 = 16 回、0.3 以上 = 8 回、0.75 以上 = 0 回（強いボットの手なので少ない）
+    #   Mortal の評価値とは目盛りが違う（同じ局面の差を比べると Miai の差は Mortal の 1/10〜1/20 ほど）
+    "threshold": 0.3,
+    # threshold の目盛り。Mortal の頃（"mortal"）に保存した threshold は目盛りが違うので、読む時に初期値へ戻す
+    "scale": "miai-pt",
     # 悪手の指摘が出たら、「OK」を押すまで対局を止めるか
     "pause_on_bad": True,
     # 相手が打つ速さ（1.0 が標準。小さいほど速い）
@@ -37,6 +41,9 @@ def load() -> dict:
 def merge(data: dict) -> dict:
     """保存してあった設定を初期値に重ねる（知らない項目は捨てる）。ブラウザ版（websession.py）も使う。"""
     s = copy.deepcopy(DEFAULTS)
+    if data.get("scale") != DEFAULTS["scale"]:
+        data = {k: v for k, v in data.items() if k != "threshold"}   # Mortal の目盛りの閾値は使えない
+    data = {k: v for k, v in data.items() if k != "scale"}
     for k, v in data.items():
         if k not in s:
             continue

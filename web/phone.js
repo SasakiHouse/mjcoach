@@ -136,7 +136,7 @@
         const c = v.cloneNode(true);
         const last = c.lastElementChild;
         if (last && !last.classList.contains("tag")) {
-          last.textContent = last.textContent.replace("（指摘なし）", "").replace("評価値の差", "差").replace("Mortal と同じ手", "同じ手");
+          last.textContent = last.textContent.replace("（指摘なし）", "").replace("評価値の差", "差").replace("Miai と同じ手", "同じ手");
         }
         c.append(more());
         body.append(c);

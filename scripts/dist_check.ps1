@@ -87,25 +87,25 @@ try {
     $null = $game.Handle   # without this, PowerShell cannot read the exit code later
 
     "4. what the bundled Python loaded (checked while the game runs)"
-    # a whole game takes well under a minute here, so look as soon as the four bots are up and have loaded PyTorch
+    # the four Miai seats run inside the server process (libmikiri_c.dll through ctypes), so look once it has loaded Mikiri
     $procs = @()
     foreach ($i in 1..120) {
         $procs = @(Get-PackageProcs | Where-Object { $_.Name -like 'python*' })
-        if ($procs.Count -ge 5 -or $game.HasExited) { break }
+        if ($procs.Count -ge 1 -or $game.HasExited) { break }
         Start-Sleep -Milliseconds 500
     }
     Start-Sleep -Seconds 5
     $procs = @(Get-PackageProcs | Where-Object { $_.Name -like 'python*' })
-    Note ($procs.Count -ge 5) "bundled Python processes: $($procs.Count) (server + 3 opponents + coach)"
+    Note ($procs.Count -ge 1) "bundled Python processes: $($procs.Count) (the server; Miai runs inside it)"
     $outside = @{}
     $vc = @{}
     $mem = 0
-    $withTorch = 0
+    $withMikiri = 0
     foreach ($p in $procs) {
         $gp = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue
         if (-not $gp) { continue }
         $mem += $gp.WorkingSet64
-        if (@($gp.Modules | Where-Object { $_.ModuleName -eq 'torch_cpu.dll' }).Count -gt 0) { $withTorch++ }
+        if (@($gp.Modules | Where-Object { $_.ModuleName -eq 'libmikiri_c.dll' }).Count -gt 0) { $withMikiri++ }
         foreach ($m in $gp.Modules) {
             $f = $m.FileName
             if ($m.ModuleName -match '^(msvcp140|vcruntime140|concrt140|vcomp140)') { $vc[$f] = $m.FileVersionInfo.FileVersion }
@@ -115,7 +115,7 @@ try {
             if (-not $f.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -and -not $isWindows) { $outside[$f] = 1 }
         }
     }
-    Note ($withTorch -ge 4) "processes with PyTorch loaded at the time of the check: $withTorch"
+    Note ($withMikiri -ge 1) "processes with Mikiri (Miai) loaded at the time of the check: $withMikiri"
     Note ($outside.Count -eq 0) "DLLs loaded from outside the package and Windows: $($outside.Count)"
     $outside.Keys | Sort-Object | Select-Object -First 10 | ForEach-Object { "          $_" }
     $vcSys = @($vc.Keys | Where-Object { -not $_.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) })

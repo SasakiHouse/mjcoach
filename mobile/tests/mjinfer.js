@@ -1,4 +1,6 @@
-// mjinfer.js — Mortal のモデル（ONNX）を onnxruntime-web で動かし、mjcore.js の botReact に渡す infer を作る。
+// mjinfer.js — Mortal のモデル（ONNX）を onnxruntime-web で動かす。アプリは Miai（mobile/web/mjmiai.js）に変えたので、
+// 今は mobile/tests の確かめ 2（mjcore.wasm のボットが Mortal と同じ手を返すか）だけが使う。
+//
 //
 // 使い方:
 //   import { createInfer } from "./mjinfer.js";

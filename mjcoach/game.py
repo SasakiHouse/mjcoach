@@ -98,7 +98,7 @@ class Game:
         self.seed = seed if seed is not None else random.SystemRandom().randrange(1 << 48)
         self.length = length
         self.scores = list(init_scores or [25000] * 4)
-        self.strict = strict          # Mortal の合法手（mask_bits）と卓の合法手を毎回突き合わせる
+        self.strict = strict          # ボットの返事の合法手（mask_bits。libriichi の PlayerState）と卓の合法手を毎回突き合わせる
         self.on_event = on_event
         self.human_seat = human_seat
         self.events: list[dict] = []   # 牌譜（Mjai 形式、全員の手が見える）
@@ -139,7 +139,7 @@ class Game:
                 self.stats["mask_checks"] += 1
                 if meta["mask_bits"] != want:
                     raise RuntimeError(
-                        f"合法手がずれた（{s} 番、通知 {ev}）: Mortal {meta['mask_bits']:#x} / 卓 {want:#x}"
+                        f"合法手がずれた（{s} 番、通知 {ev}）: ボット {meta['mask_bits']:#x} / 卓 {want:#x}"
                     )
             if legals[s] is None:
                 continue

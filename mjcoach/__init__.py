@@ -1,4 +1,4 @@
-"""mahjong-coach: Mortal と打って、その場で指摘される麻雀の練習ツール。"""
+"""mahjong-coach: 麻雀 AI「Miai」と打って、その場で指摘される麻雀の練習ツール。"""
 from __future__ import annotations
 
 import os
@@ -6,8 +6,11 @@ import sys
 from pathlib import Path
 
 PROJ = Path(__file__).resolve().parents[1]
+# ルール（合法手・シャンテン数など）は Mortal の libriichi を使う。libriichi.pyd は vendor\Mortal\mortal に置く
 MORTAL_PY_DIR = PROJ / "vendor" / "Mortal" / "mortal"
-MORTAL_CFG = PROJ / "config" / "mortal.toml"
+# 打ち手とコーチは Miai。推論エンジン Mikiri（mikiri_c.dll と mikiri.json）とモデル（README の表）
+MIKIRI_DIR = PROJ / "vendor" / "mikiri"
+MIAI_MODEL = PROJ / "models" / "miai-2612" / "riichi-4p-2612.safetensors"
 
 # 設定と牌譜の置き場所。ふだんは config\settings.json と logs\games（利用者のもの）。
 # 確認用のサーバーは、環境変数 MJCOACH_DATA でほかのフォルダに向ける（scripts\test_server.ps1）。

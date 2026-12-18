@@ -4,7 +4,7 @@
 
 作り:
   - 対局は別スレッドで進む（game.py の Game.run() は同期）。自分の番になると、画面に聞いて返事を待つ
-  - 相手 3 体とコーチ 1 体は Mortal の子プロセス
+  - 相手 3 体とコーチ 1 体は Miai（同じプロセスの中で、1 つの重みを 4 席で使い回す）
   - 画面へは、通知 1 つごとに卓の状態をまるごと送る（ブラウザ側は描くだけ）
   - 何を送るか・どう判断するかは session_core.py（スマホ単体版の websession.py と共有）。
     ここに残るのは、止まって待つ所（間・自分の番の返事・続行）と、スレッド・子プロセス・WebSocket
@@ -26,7 +26,8 @@ from fastapi.staticfiles import StaticFiles
 
 from . import GAMES_DIR, PROJ, TEST_DATA, llm, settings as settings_mod
 from . import session_core as core
-from .agents import Agent, MortalAgent, MortalProcess
+from .agents import Agent, MiaiAgent
+from .miai import MiaiProcess
 from .game import Game, save_record
 # DELAYS・slim_cand・slim_review・write_meta は session_core に移した。ほかのスクリプトがここから読むので残す
 from .session_core import DELAYS, slim_cand, slim_review, write_meta  # noqa: F401
@@ -42,18 +43,18 @@ class GameAborted(Exception):
 
 
 class HumanAgent(Agent):
-    """自分の席。コーチ（同じ席の視点の Mortal）を横に付ける。"""
+    """自分の席。コーチ（同じ席の視点の Miai）を横に付ける。"""
 
     name = core.HUMAN_NAME
 
     def __init__(self, session: "Session") -> None:
         self.session = session
-        self.coach: MortalProcess | None = None
+        self.coach: MiaiProcess | None = None
         self._legal: dict | None = None
 
     def start(self, seat: int) -> None:
         self.seat = seat
-        self.coach = MortalProcess(seat, threads=4, tag="coach")
+        self.coach = MiaiProcess(seat, tag="coach")
 
     def post(self, event: dict, legal: dict | None) -> None:
         self._legal = legal
@@ -182,7 +183,7 @@ class Session:
         self.human_seat = seat
         names = core.seat_names(seat)
         human = HumanAgent(self)
-        agents: list[Agent] = [human if s == seat else MortalAgent(names[s], threads=4) for s in range(4)]
+        agents: list[Agent] = [human if s == seat else MiaiAgent(names[s]) for s in range(4)]
         self.names = [a.name for a in agents]
         self.state = {"phase": "starting"}
         self.send(core.starting_msg(self.names, seat))
@@ -332,6 +333,19 @@ def list_games() -> JSONResponse:
 
 def _load_record(game_id: str) -> dict | None:
     return core.read_record(GAMES_DIR, game_id)
+
+
+@app.get("/api/trends")
+def get_trends() -> JSONResponse:
+    """たまった牌譜から、Miai とずれやすい場面をまとめる（傾向のタブ）。"""
+    from .trends import analyze
+
+    recs = []
+    for m in core.read_game_metas(GAMES_DIR)[:core.TRENDS_READ]:
+        rec = _load_record(str(m.get("id", "")))
+        if rec is not None:
+            recs.append((m["id"], rec))
+    return JSONResponse(analyze(recs))
 
 
 @app.get("/api/games/{game_id}")

@@ -12,7 +12,7 @@
       そのまま指のタップだけで半荘 1 回を最後まで打つ（scripts\\mobile_check.py の tap_game）。ブラウザのエラー 0
   (3) オフラインのまま開き直しても、牌譜が残っている
   (4) 新しい版が出た時: 中身を 1 つだけ変えた写し（_cache\\mobile-offline\\v2）を同じ場所で配り直す。
-      変わったファイルだけ落とし直し、モデル（mortal.onnx）などは前の版から写す。「新しい版があります」と出る。
+      変わったファイルだけ落とし直し、モデル（riichi-4p-2612.safetensors）などは前の版から写す。「新しい版があります」と出る。
       ページを全部閉じて開き直すと、新しい版に切り替わる
 全部通れば終了コード 0。結果は _cache\\mobile-offline\\result.json。
 """
@@ -188,7 +188,7 @@ def main() -> int:
                 st4 = wait_offline_state(page, ("update-ready",))
                 info4 = page.evaluate(SW_INFO_JS)
                 paths = [p for p, _ in srv2.requests]
-                big = [p for p in paths if p.endswith((".onnx", ".wasm", ".zip"))]
+                big = [p for p in paths if p.endswith((".onnx", ".safetensors", ".wasm", ".zip"))]
                 result["update"] = {"new_version": new_version, "state": st4, "note": info4["note"], "requests": paths}
                 print(f"(4) 新しい版 {new_version}: 落とし直した {st4.get('fetched')} 個・前の版から写した {st4.get('copied')} 個、"
                       f"サーバーへの読み込み {paths}、表示「{info4['note']}」", flush=True)

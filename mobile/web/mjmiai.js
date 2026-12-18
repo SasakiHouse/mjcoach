@@ -1,0 +1,166 @@
+// mjmiai.js — 麻雀 AI「Miai」（Miai Mahjong by nanomena）の推論エンジン Mikiri の WebAssembly 版を動かす。
+//
+// 使い方（mjworker.js）:
+//   import { loadMiai } from "./mjmiai.js";
+//   const miai = await loadMiai({ moduleUrl: "mikiri/mikiri.js", modelBytes, wasmBinary });
+//   const id = miai.sessionNew(seat, outcome);         // 席ごとに 1 つ。outcome = 順位の見込みも出すか（コーチだけ）
+//   const text = await miai.feed(id, eventJson);       // 通知 1 つ → Mikiri の答え（JSON の文字列）
+//   miai.sessionFree(id);
+//
+// 速さのため、席ごとに別のワーカー（mjmiai_worker.js）で計算する（4 席を同時に。SharedArrayBuffer は使わないので
+// 特別なヘッダーは要らない）。ワーカーごとに重みを 1 つ持つ（約 50 MB ずつ）。ワーカーを作れない時や
+// workers: 0 の時は、このスレッドの中で順に計算する。
+// Mikiri は通知ごとに（自分が何もできない通知でも）推論するので、Mortal より計算が多い。
+//
+// Mikiri の答え（mikiri_session_feed_json）は PC 版（mjcoach/miai.py の MiaiEngine.feed）と同じ。
+// Mortal と同じ形の返事に直すのは Python 側（mjcoach/miai.py の MiaiSeat。mobile/py/mjglue.py が使う）。
+//
+// 中身: mikiri.js・mikiri.wasm・mikiri.json は Mikiri v2612（MIT）の bindings/web を mobile/mikiri/build.sh で
+// ビルドした物。mikiri.json（ボットの設定）は mikiri.js が自分の場所から読む。
+// 重み riichi-4p-2612.safetensors は Miai Model License 1.0（miai/MODEL-LICENSE.txt）。
+//
+// 罠:
+// - 答えの文字列は Mikiri の中の 1 つの場所に書かれる。次の feed で上書きされるので、すぐ JS の文字列にする。
+// - mikiri_model_load_bytes は中身を写すので、渡した後のバイト列はすぐ捨ててよい（スマホのメモリのため）。
+
+export const BOT = "C";        // 天鳳の段位戦に近い順位点（mjcoach/miai.py の BOT と同じ）
+export const TOP_K = 128;      // 合法手を全部返させる（mjcoach/miai.py の TOP_K と同じ）
+
+/** このスレッドの中で動かす Mikiri（重み 1 つ、席はいくつでも）。feed は同期 */
+export async function loadMiaiLocal({ moduleUrl, modelBytes, bot = BOT, topK = TOP_K, wasmBinary } = {}) {
+  const { default: createMikiri } = await import(moduleUrl);
+  const t0 = performance.now();
+  const M = await createMikiri(wasmBinary ? { wasmBinary } : {});
+  const lastError = () => M.UTF8ToString(M._mikiri_last_error()) || "不明なエラー";
+
+  const cstr = (s) => {
+    const n = M.lengthBytesUTF8(s) + 1;
+    const p = M._malloc(n);
+    M.stringToUTF8(s, p, n);
+    return p;
+  };
+
+  const bytes = new Uint8Array(modelBytes);
+  const mp = M._malloc(bytes.length);
+  M.HEAPU8.set(bytes, mp);
+  const model = M._mikiri_model_load_bytes(mp, bytes.length);
+  M._free(mp);
+  if (!model) throw new Error("Miai の重みを読めない: " + lastError());
+  const initMs = performance.now() - t0;
+
+  const botName = cstr(bot);   // ずっと使う（セッションを作るたびに渡す）
+  const sessions = new Map();  // id → { s: Mikiri のセッション, outcome }
+  let nextId = 1;
+
+  return {
+    initMs,
+    info: { engine: "Mikiri v2612 (WebAssembly)", bot, model_bytes: bytes.length, workers: 0 },
+    sessionNew(seat, outcome = true) {
+      const s = M._mikiri_session_create_v2(model, Number(seat), 0, botName, topK);
+      if (!s) throw new Error("Miai の席を作れない: " + lastError());
+      const id = nextId++;
+      sessions.set(id, { s, outcome: outcome ? 1 : 0 });
+      return id;
+    },
+    feed(id, eventJson) {
+      const x = sessions.get(id);
+      if (!x) throw new Error(`Miai の席 ${id} が無い`);
+      const p = cstr(String(eventJson));
+      try {
+        const r = M._mikiri_session_feed_json(x.s, p, x.outcome);
+        if (!r) throw new Error("Miai が通知を受け付けない: " + lastError() + "\n通知: " + String(eventJson).slice(0, 300));
+        return M.UTF8ToString(r);
+      } finally {
+        M._free(p);
+      }
+    },
+    sessionFree(id) {
+      const x = sessions.get(id);
+      if (!x) return;
+      sessions.delete(id);
+      M._mikiri_session_destroy(x.s);
+    },
+  };
+}
+
+/** 1 つのワーカー（mjmiai_worker.js）とのやり取り。返事は送った順に来る */
+function seatWorker(url) {
+  const w = new Worker(url, { type: "module" });
+  const waiting = new Map();
+  let next = 1;
+  let broken = null;
+  w.onmessage = (e) => {
+    const m = e.data || {};
+    const p = waiting.get(m.rid);
+    if (!p) return;
+    waiting.delete(m.rid);
+    if (m.error) p.reject(new Error(m.error)); else p.resolve(m.value);
+  };
+  w.onerror = (e) => {
+    broken = new Error("Miai のワーカーが止まった: " + (e.message || "読み込みの失敗"));
+    for (const p of waiting.values()) p.reject(broken);
+    waiting.clear();
+  };
+  return {
+    call(msg, transfer = []) {
+      if (broken) return Promise.reject(broken);
+      const rid = next++;
+      return new Promise((resolve, reject) => {
+        waiting.set(rid, { resolve, reject });
+        w.postMessage({ ...msg, rid }, transfer);
+      });
+    },
+    terminate: () => w.terminate(),
+  };
+}
+
+/**
+ * Miai を用意する。workers 個のワーカーに 1 つずつ重みを持たせ、席を順に割り振る。
+ * workers の既定: 4（CPU が少ない端末では減らす）。0 ならこのスレッドの中（loadMiaiLocal）。
+ */
+export async function loadMiai({ moduleUrl, modelBytes, bot = BOT, topK = TOP_K, wasmBinary, workers, workerUrl } = {}) {
+  const cores = Number(globalThis.navigator?.hardwareConcurrency) || 2;
+  const n = workers ?? Math.max(1, Math.min(4, cores - 1));
+  if (n <= 0 || typeof Worker === "undefined") {
+    const local = await loadMiaiLocal({ moduleUrl, modelBytes, bot, topK, wasmBinary });
+    return { ...local, feed: async (id, json) => local.feed(id, json) };
+  }
+  const url = workerUrl || new URL("./mjmiai_worker.js", import.meta.url).href;
+  const t0 = performance.now();
+  const pool = [];
+  // 1 つずつ読む（重みの写しを同時に何個も持たない。スマホのメモリのため）
+  for (let i = 0; i < n; i++) {
+    const sw = seatWorker(url);
+    const model = modelBytes.slice(0);
+    const wasm = wasmBinary ? wasmBinary.slice(0) : undefined;
+    await sw.call({ t: "init", moduleUrl, modelBytes: model, wasmBinary: wasm, bot, topK },
+      wasm ? [model, wasm] : [model]);
+    pool.push(sw);
+  }
+  const sessions = new Map();   // id → { w: ワーカー, sid: ワーカーの中の番号 }
+  let nextId = 1;
+  let turn = 0;
+  return {
+    initMs: performance.now() - t0,
+    info: { engine: "Mikiri v2612 (WebAssembly)", bot, model_bytes: modelBytes.byteLength, workers: n },
+    // 作るのは同期（Python の JsBot が作る時に待たないように）。ワーカーの中では届いた順に作る
+    sessionNew(seat, outcome = true) {
+      const w = pool[turn++ % pool.length];
+      const id = nextId++;
+      sessions.set(id, { w, sid: id });
+      w.call({ t: "new", sid: id, seat: Number(seat), outcome: !!outcome }).catch(() => {});
+      return id;
+    },
+    feed(id, eventJson) {
+      const x = sessions.get(id);
+      if (!x) return Promise.reject(new Error(`Miai の席 ${id} が無い`));
+      return x.w.call({ t: "feed", sid: x.sid, json: String(eventJson) });
+    },
+    sessionFree(id) {
+      const x = sessions.get(id);
+      if (!x) return;
+      sessions.delete(id);
+      x.w.call({ t: "free", sid: x.sid }).catch(() => {});
+    },
+  };
+}

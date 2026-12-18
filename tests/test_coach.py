@@ -8,7 +8,7 @@ import pytest
 from helpers import Script, parse, rigged_wall
 
 from mjcoach import PROJ, llm
-from mjcoach.coach import candidates, decode_q, evaluate
+from mjcoach.coach import candidates, decode_q, evaluate, hint
 from mjcoach.facts import (danger_of, explain, safe_tiles, shanten_of, threats, ukeire, visible_counts)
 from mjcoach.legal import A_KAN, A_PASS, A_PON, A_RIICHI, legal_actions
 from mjcoach.review_log import next_action
@@ -95,6 +95,19 @@ def test_riichi_label_is_a_candidate():
     assert r["bad"] and r["best"]["kind"] == "reach"
     ex = explain(s.k, 0, legal, r)
     assert any("リーチ" in x for x in ex["reasons"])
+
+
+def test_hint_discards_rank_only_discards():
+    """アシストの 🔻・▼ に使う「切る牌の上位 3 つ」は、リーチなど打牌でない手を飛ばして並べる。"""
+    hands = ["234m 567m 234p 67s 99s", "1379m 1379p 137s ES", "1379m 2468p 137s WN", "2468m 2468s 99p EW N"]
+    s = Script(rigged_wall(hands, draws="1p"))
+    legal = s.legal(0)
+    p1, s9, m2 = MJAI_TILES.index("1p"), MJAI_TILES.index("9s"), MJAI_TILES.index("2m")
+    meta = meta_for(legal, {A_RIICHI: 2.0, p1: 1.0, s9: 0.5, m2: 0.2})
+    h = hint(legal, {"type": "reach", "actor": 0, "meta": meta})
+    assert h["best"]["kind"] == "reach"
+    assert [c["tiles"][0] for c in h["discards"]] == ["1p", "9s", "2m"]
+    assert all(c["kind"] == "dahai" for c in h["discards"])
 
 
 # ---------------------------------------------------------------- 事実の計算

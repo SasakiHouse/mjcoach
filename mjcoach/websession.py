@@ -10,7 +10,7 @@ PC 版の server.Session と同じ文（JSON）を同じ順で画面に送る。
         make_bot=make_bot,    # make_bot(seat, role) -> bot。role は "opp"（相手 3 体）か "coach"（自分の席のコーチ）。
                               #   bot は  async react(event: dict) -> dict  と  close()  を持つ。
                               #   react はいつも 1 つ返す（何もできない時は {"type":"none"}。できる時は手と meta）。
-                              #   = PC 版のレビュー用モードの Mortal と同じ。event は席ごとに見えない牌を "?" にした物
+                              #   = PC 版の MiaiProcess と同じ（Mortal のレビュー用モードの形）。event は席ごとに見えない牌を "?" にした物
         store=store,          # 設定と牌譜の置き場所（下の MemoryStore・DirStore と同じ形。同期でも async でもよい）
         sleep=asyncio.sleep,  # 間（秒）。既定は asyncio.sleep
         seed=None,            # テスト用: 対局の種（牌山と、設定が "random" の時の席）を固定する
@@ -328,6 +328,16 @@ class WebSession:
         if segs == ["api", "games"]:
             metas = await _maybe_await(self.store.list_games())
             return 200, core.sort_game_metas(list(metas))
+        if segs == ["api", "trends"]:
+            from .trends import analyze
+
+            metas = core.sort_game_metas(list(await _maybe_await(self.store.list_games())))
+            recs = []
+            for m in metas[:core.TRENDS_READ]:
+                rec = await self._load_record(str(m.get("id", "")))
+                if rec is not None:
+                    recs.append((m["id"], rec))
+            return 200, analyze(recs)
         if len(segs) == 3 and segs[:2] == ["api", "games"]:
             rec = await self._load_record(segs[2])
             if rec is None:

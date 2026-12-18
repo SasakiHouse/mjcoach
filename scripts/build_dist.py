@@ -15,9 +15,12 @@
   - Python は python.org の埋め込み用（embeddable）。探す場所は runtime\\python313._pth に書く
     （この形の Python は環境変数 PYTHON* を読まない。UTF-8 は引数 -X utf8 で渡している）
   - ライブラリは .venv の site-packages を写す。開発にしか使わないもの（SKIP_DISTS）は除く
-  - Visual C++ のランタイムも runtime\\ に入れる（入っていないパソコンでも PyTorch が動くように）
+  - Visual C++ のランタイムも runtime\\ に入れる（入っていないパソコンでも libmikiri_c.dll・libriichi.pyd が動くように）
   - 個人のもの（牌譜・設定・記録・CLAUDE.md・テスト）は入れない
   - Mortal は AGPL なので、ソース一式（vendor\\Mortal。.git と target は除く）とライセンスを必ず入れる
+    （AI は Miai に変えたが、ルールの判定に Mortal の libriichi を使っている）
+  - Miai: vendor\\mikiri（Mikiri の libmikiri_c.dll・mikiri.json・LICENSE）と models\\miai-2612（重みと MODEL-LICENSE.txt）
+  - PyTorch は使わなくなったので入れない（Mortal のモデルを動かさない）
 """
 from __future__ import annotations
 
@@ -45,8 +48,10 @@ EMBED_NAME = f"python-{PY_VER}-embed-amd64.zip"
 EMBED_URL = f"https://www.python.org/ftp/python/{PY_VER}/{EMBED_NAME}"
 
 # 開発にしか使わないもの（画面の自動確認・テスト・pip）。配布には入れない
-SKIP_DISTS = {"playwright", "greenlet", "pytest", "pluggy", "iniconfig", "pip", "pygments"}
-SKIP_TOP = {"playwright", "greenlet", "pytest", "_pytest", "pluggy", "iniconfig", "pip", "pygments", "py.py"}
+# PyTorch も入れない（Miai は Mikiri の DLL で動くので要らない。.venv に残っていても配らない）
+SKIP_DISTS = {"playwright", "greenlet", "pytest", "pluggy", "iniconfig", "pip", "pygments", "torch"}
+SKIP_TOP = {"playwright", "greenlet", "pytest", "_pytest", "pluggy", "iniconfig", "pip", "pygments", "py.py",
+            "torch", "torchgen", "functorch"}
 
 # Visual C++ のランタイム（あるものだけ写す）
 VC_DLLS = [
@@ -55,7 +60,7 @@ VC_DLLS = [
 ]
 
 README = """\
-麻雀コーチ（麻雀 AI「Mortal」3 体と打って、その場で指摘をもらう練習ツール）
+麻雀コーチ（麻雀 AI「Miai」3 体と打って、その場で指摘をもらう練習ツール）
 作成日: {date}
 
 ■ 使い方
@@ -97,8 +102,10 @@ NOTICE = """\
 このフォルダに入っているものと、それぞれのライセンス
 
 ■ このツール全体
-麻雀 AI「Mortal」（AGPL-3.0-or-later）を組み込んで動きます。
+ルールの判定に Mortal の libriichi（AGPL-3.0-or-later）を組み込んで動きます。
 そのため、受け取った人は AGPL-3.0 の条件で、このツールを使い、直し、ほかの人に渡すことができます。
+ただし、麻雀 AI「Miai」の重み（models\\miai-2612\\riichi-4p-2612.safetensors）だけは AGPL ではなく、
+Miai Model License 1.0（models\\miai-2612\\MODEL-LICENSE.txt）の条件で配っています。
 ほかの人に渡す時は、このフォルダをまるごと（ソースコードとこのお知らせを含めて）渡してください。
 無保証です。
 
@@ -109,6 +116,20 @@ NOTICE = """\
       /target:winexe /win32icon:launcher\\app.ico
       /r:System.Windows.Forms.dll /r:System.Management.dll /r:System.Drawing.dll）
   - Mortal: vendor\\Mortal\\（取ってきたままで、書き換えていません）
+  - Miai とのつなぎ: mjcoach\\miai.py
+
+■ 麻雀 AI「Miai」（対戦相手とコーチ）
+  Miai Mahjong by nanomena    https://riichi.miai.moe/
+  重み: models\\miai-2612\\riichi-4p-2612.safetensors（四人麻雀用、v2612。中身は変えていません）
+    配布元: https://github.com/nanomena/mikiri/releases/tag/v2612
+  ライセンス: Miai Model License 1.0（models\\miai-2612\\MODEL-LICENSE.txt）  Copyright (c) 2026 nanomena
+  作者は、人どうしのオンライン対局の最中にリアルタイムの補助として使わないよう求めています。
+  このツールは、ボット相手の練習と、終わった対局の振り返りにだけ Miai を使います。
+
+■ Mikiri v2612（Miai の推論エンジン。vendor\\mikiri\\）
+  https://github.com/nanomena/mikiri
+  ライセンス: MIT（vendor\\mikiri\\LICENSE）
+  libmikiri_c.dll と mikiri.json は、公式の Mikiri-2612-win-x64.zip の中身そのままです。
 
 ■ Mortal
   作者: Equim-chan    https://github.com/Equim-chan/Mortal
@@ -116,10 +137,7 @@ NOTICE = """\
   ライセンス: AGPL-3.0-or-later（vendor\\Mortal\\LICENSE）
   vendor\\Mortal\\mortal\\libriichi.pyd は、vendor\\Mortal\\libriichi を
   「cargo build -p libriichi --lib --release」でビルドしたもの（riichi.dll）の名前を変えたものです。
-
-■ モデル mortal-582500
-  配布元: https://huggingface.co/Yuchen1457/mortal-582500
-  ライセンス: AGPL-3.0-or-later（models\\mortal-582500\\README.md と Mortal-LICENSE）
+  このツールでは、合法手・シャンテン数などのルールの判定にだけ使います（Mortal のモデルは入っていません）。
 
 ■ 牌の絵
   FluffyStuff/riichi-mahjong-tiles    https://github.com/FluffyStuff/riichi-mahjong-tiles
@@ -127,7 +145,7 @@ NOTICE = """\
 
 ■ Python とライブラリ
   Python {py_ver}（runtime\\LICENSE.txt）
-  PyTorch・NumPy・FastAPI・uvicorn・mahjong ほか
+  FastAPI・uvicorn・mahjong ほか
     （runtime\\Lib\\site-packages\\ の各 *.dist-info フォルダに、それぞれのライセンスがあります）
   Microsoft Visual C++ のランタイム {vc_ver}
     （runtime\\ の msvcp140*.dll・vcruntime140*.dll ほか。Microsoft の再頒布可能ファイル）
@@ -192,7 +210,7 @@ def add_python() -> None:
         f"{PY_TAG}.zip\n"
         ".\n"
         "Lib\\site-packages\n"
-        "..\\vendor\\Mortal\\mortal\n"     # mortal.py が隣の model.py などを読めるように
+        "..\\vendor\\Mortal\\mortal\n"     # libriichi.pyd を読めるように
         "..\n",                            # mjcoach（python -m mjcoach.server）
         encoding="ascii",
     )
@@ -245,8 +263,14 @@ def add_app() -> str:
     shutil.copytree(PROJ / "mjcoach", OUT / "mjcoach", ignore=no_cache)
     shutil.copytree(PROJ / "web", OUT / "web")
     (OUT / "config").mkdir()
-    shutil.copy2(PROJ / "config" / "mortal.toml", OUT / "config" / "mortal.toml")
-    shutil.copytree(PROJ / "models", OUT / "models")
+    # Miai: 重み（とライセンス）と Mikiri の DLL。models には Mortal の重みが残っていることがあるので、miai-2612 だけ
+    for p in (PROJ / "models" / "miai-2612" / "riichi-4p-2612.safetensors", PROJ / "models" / "miai-2612" / "MODEL-LICENSE.txt",
+              PROJ / "vendor" / "mikiri" / "libmikiri_c.dll", PROJ / "vendor" / "mikiri" / "mikiri.json",
+              PROJ / "vendor" / "mikiri" / "LICENSE"):
+        if not p.exists():
+            sys.exit(f"{p} がありません（README.md の「Miai の取り方」）")
+    shutil.copytree(PROJ / "models" / "miai-2612", OUT / "models" / "miai-2612")
+    shutil.copytree(PROJ / "vendor" / "mikiri", OUT / "vendor" / "mikiri", ignore=no_cache)
 
     mortal = PROJ / "vendor" / "Mortal"
 

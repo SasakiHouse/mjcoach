@@ -1,16 +1,16 @@
 """ブラウザ用のセッション（mjcoach\\websession.py）が、PC 版（mjcoach\\server.py の Session）と同じに動くかを確かめる。
 
 使い方:
-  python scripts\\websession_check.py            # PC 版と比べる（Mortal を使う。約 5 分）
-  python scripts\\websession_check.py pure       # 子プロセス・スレッドなしで半荘が回るか（Mortal の代わりにツモ切りの相手。約 10 秒）
+  python scripts\\websession_check.py            # PC 版と比べる（Miai を使う）
+  python scripts\\websession_check.py pure       # 子プロセス・スレッドなしで半荘が回るか（Miai の代わりにツモ切りの相手。約 10 秒）
 
 PC 版と比べる時は、同じ種・同じ「自分の打ち方」で、
-  (a) PC 版の Session（スレッド＋子プロセスの Mortal。画面からの命令は handle に渡す）
-  (b) WebSession（asyncio。ボットは同じ Mortal の子プロセスを asyncio.to_thread で包んだ物）
+  (a) PC 版の Session（スレッド＋Miai。画面からの命令は handle に渡す）
+  (b) WebSession（asyncio。ボットは同じ MiaiProcess を asyncio.to_thread で包んだ物）
 を回し、画面に送った文の列を比べる。間（sleep）は実際には待たず、呼ばれた場所と長さを文の列に挟んで比べる。
 自分の打ち方は 4 通り（follow = ヒントの最善手 / noisy = 種つきの乱数で時々別の手・古い id・余計な continue /
 call = 鳴ける時は鳴く・時々できない手 / after = まとめて振り返り・でたらめ）。ほかに、対局の途中で
-やめる・やり直す・つなぎ直す（hello）場面も比べる。牌譜の保存と api（一覧・1 件・局の手順）も比べる。
+やめる・やり直す・つなぎ直す（hello）場面も比べる。牌譜の保存と api（一覧・1 件・局の手順・傾向）も比べる。
 
 設定と牌譜は _cache\\websession-check の中だけに置く（利用者の config\\settings.json・logs\\games は使わない）。
 """
@@ -263,14 +263,14 @@ def run_pc(policy: str, seed: int, settings: dict, scenario: dict | None = None)
     return {"log": log, "hellos": hellos, "thread_alive": thread_alive, "agents_left": left, "session": s}
 
 
-# ---------------------------------------------------------------- (b) ブラウザ版（Mortal は子プロセスを to_thread で包む）
+# ---------------------------------------------------------------- (b) ブラウザ版（MiaiProcess を to_thread で包む）
 class ProcBot:
     made: list["ProcBot"] = []
 
     def __init__(self, seat: int, role: str) -> None:
-        from mjcoach.agents import MortalProcess
+        from mjcoach.miai import MiaiProcess
 
-        self.proc = MortalProcess(seat, threads=4, tag="web" + role)
+        self.proc = MiaiProcess(seat, tag=role)   # PC 版と同じ（"opp" は順位の見込みを出さない）
         self.closed = False
         ProcBot.made.append(self)
 
@@ -396,6 +396,7 @@ async def compare_api(pc_ids: list[str], web_ids: list[str], ws) -> tuple[int, i
             for reveal in (0, 1):
                 pairs.append((server.get_kyoku_steps(pid, k, reveal),
                               await ws.api(f"/api/games/{wid}/kyoku/{k}?reveal={reveal}"), f"局 {wid} {k} {reveal}"))
+    pairs.append((server.get_trends(), await ws.api("/api/trends"), "傾向"))
     pairs.append((server.get_game("no-such-game"), await ws.api("/api/games/no-such-game"), "無い牌譜"))
     pairs.append((server.get_game("..%5Cx"), await ws.api("/api/games/..%5Cx"), "おかしい id"))
     for p, w, label in pairs:
@@ -408,17 +409,17 @@ async def compare_api(pc_ids: list[str], web_ids: list[str], ws) -> tuple[int, i
 
 def main_compare() -> None:
     from mjcoach import SETTINGS_PATH, GAMES_DIR
-    from mjcoach.agents import MortalProcess
+    from mjcoach.miai import MiaiProcess
 
     assert str(SETTINGS_PATH).startswith(str(CHECK)) and str(GAMES_DIR).startswith(str(CHECK)), "置き場所が確認用でない"
     procs: list = []
-    orig_init = MortalProcess.__init__
+    orig_init = MiaiProcess.__init__
 
     def tracking_init(self, *a, **kw):
         orig_init(self, *a, **kw)
         procs.append(self)
 
-    MortalProcess.__init__ = tracking_init
+    MiaiProcess.__init__ = tracking_init
 
     t0 = time.perf_counter()
     total_msgs = total_bad = total_sleeps = total_hellos = 0
@@ -471,7 +472,7 @@ def main_compare() -> None:
             rec_bad += 1
             print(f"  .meta.json のずれ {pid} / {wid}")
     print(f"牌譜: {len(pc_ids)} 半荘ぶん（.json・.mjson・.meta.json）を比べて、ずれ {rec_bad} 件"
-          "（除いたもの: started_at・seconds・Mortal の meta の eval_time_ns）")
+          "（除いたもの: started_at・seconds・meta の eval_time_ns）")
 
     n_api, api_bad = loop.run_until_complete(compare_api(pc_ids, web_ids, last_ws))
     print(f"api: {n_api} 件を比べて、ずれ {api_bad} 件（一覧・1 件・全部の局 × reveal 0/1・範囲の外・無い id・おかしい id）")
@@ -485,7 +486,7 @@ def main_compare() -> None:
         bad = compare_lists(pc["log"], web["log"])
         hb = compare_lists(pc["hellos"], web["hellos"])
         last = json.loads(web["log"][-1])
-        left = [b for b in ProcBot.made if not b.closed or b.proc.proc.poll() is None]
+        left = [b for b in ProcBot.made if not b.closed or b.proc.session is not None]
         ok_web = (web["task"] is None and web["other_tasks"] == 0 and web["gen_state"] == "GEN_CLOSED"
                   and all(b is None for b in web["bots"]) and not left and last.get("t") == "stopped")
         ok_pc = not pc["thread_alive"] and not pc["agents_left"] and json.loads(pc["log"][-1]).get("t") == "stopped"
@@ -523,7 +524,7 @@ def main_compare() -> None:
         n_stop = len(log)
         await asyncio.sleep(2.0)
         others = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
-        left = [b for b in ProcBot.made if not b.closed or b.proc.proc.poll() is None]
+        left = [b for b in ProcBot.made if not b.closed or b.proc.session is not None]
         ok = (len(log) == n_stop and json.loads(log[-1])["t"] == "stopped" and not others and not left
               and ws._gen is not None and inspect.getgeneratorstate(ws._gen) == "GEN_CLOSED")
         print(f"[Web だけ: 間の最中にやめる] 止めるのにかかった {dt * 1000:.0f} ms、止めた後に来た文 {len(log) - n_stop}、"
@@ -534,8 +535,8 @@ def main_compare() -> None:
     if not ok_sleep:
         sc_bad += 1
 
-    alive = [p for p in procs if p.proc.poll() is None]
-    print(f"Mortal の子プロセス: 起こした {len(procs)} 個、残っている {len(alive)} 個")
+    alive = [p for p in procs if p.session is not None]
+    print(f"Miai の席: 作った {len(procs)} 個、閉じていない {len(alive)} 個")
     dt = time.perf_counter() - t0
     print()
     print(f"まとめ: 半荘 {len(GAMES)} 回 × 2（PC 版と Web 版）＋途中でやめる場面 {len(SCENARIOS)} 個＋Web だけ 1 個、{dt:.0f} 秒")
@@ -552,7 +553,7 @@ def main_compare() -> None:
 
 # ---------------------------------------------------------------- pure: 子プロセス・スレッドなし
 class TsumogiriBot:
-    """Mortal の代わり（Python だけ）: 相手は自分のツモをそのまま切る。コーチと、何もできない時は none。"""
+    """Miai の代わり（Python だけ）: 相手は自分のツモをそのまま切る。コーチと、何もできない時は none。"""
 
     def __init__(self, seat: int, role: str) -> None:
         self.seat, self.role, self.closed = seat, role, False

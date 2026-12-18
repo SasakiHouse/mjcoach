@@ -29,7 +29,7 @@ DEFAULT_DELAY = 0.2          # DELAYS に無い通知
 FORCED_DISCARD_DELAY = 0.6   # リーチ後にツモ切りしかできない時、聞かずに切る前の間（× speed）
 
 HUMAN_NAME = "あなた"
-OPPONENT_NAMES = ("Mortal A", "Mortal B", "Mortal C")
+OPPONENT_NAMES = ("Miai A", "Miai B", "Miai C")
 NOTICE_CANNOT = {"t": "notice", "text": "その手はできません"}
 
 
@@ -42,7 +42,7 @@ def pick_seat(setting, seed: int | None = None) -> int:
 
 
 def seat_names(human_seat: int) -> list[str]:
-    """4 席の名前。自分は「あなた」、相手は席の順に Mortal A・B・C。"""
+    """4 席の名前。自分は「あなた」、相手は席の順に Miai A・B・C。"""
     out: list[str] = []
     n = 0
     for s in range(4):
@@ -155,13 +155,17 @@ def build_prompt(legal: dict, view: TableState) -> dict:
 
 
 def hint_data(legal: dict, coach_reply: dict, settings: dict) -> dict | None:
-    """打つ前のヒント（設定でオンの時だけ）。"""
-    if not settings["hint"]:
-        return None
+    """打つ前のヒント（Miai の推奨）。設定のオン・オフにかかわらず送り、画面が settings["hint"] を見て出す
+    （アシストのボタンで、手番の途中でも出し入れできるように）。
+
+    best: 推奨の手、candidates: 上位 3 つの手、discards: 切る牌の上位 3 つ（打牌の中だけで比べた物。
+    手牌の上の 🔻・▼ に使う）。
+    """
     h = hint(legal, coach_reply)
     if not h:
         return None
-    return {"best": slim_cand(h["best"]), "candidates": [slim_cand(c) for c in h["candidates"]]}
+    return {"best": slim_cand(h["best"]), "candidates": [slim_cand(c) for c in h["candidates"]],
+            "discards": [slim_cand(c) for c in h["discards"]]}
 
 
 def prompt_msg(pid: int, prompt: dict, hint: dict | None) -> dict:
@@ -250,6 +254,7 @@ def slim_review(r: dict) -> dict:
 def finish_record(record: dict, reviews: list[dict], settings: dict) -> None:
     """牌譜に、コーチの評価と、その時の設定を足す。"""
     record["coach"] = reviews
+    record["coach_engine"] = "miai"   # 評価値の目盛り（Miai の pt）。Mortal の頃の牌譜には無い（傾向では数えない）
     record["settings"] = {k: settings[k] for k in ("mode", "hint", "threshold")}
 
 
@@ -320,6 +325,9 @@ def game_detail(game_id: str, rec: dict) -> dict:
                    for n, k in enumerate(rec["kyokus"])],
         "reviews": [slim_review(r) for r in rec.get("coach") or []],
     }
+
+
+TRENDS_READ = 80   # 傾向のために読む牌譜の数（新しい方から。Mortal の頃の物も混ざるので、数える上限より少し多め）
 
 
 def kyoku_steps(rec: dict, n: int, reveal: int = 0) -> dict | None:

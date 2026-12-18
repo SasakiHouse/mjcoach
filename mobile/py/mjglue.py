@@ -6,8 +6,8 @@ JS 側の物（mjworker.js が registerJsModule("mjworker_js", …) で渡す。
     post_msg(text)                   画面へ 1 通（PC 版で WebSocket から送っていた JSON の文字列）
     post_api(id, status, body)       /api/... の答え（body は JSON の文字列）
     post_fatal(text)                 例外を画面に出す
-    bot_new(seat, role) -> int       Mortal の打ち手（mjcore.js の botNew。mortal.py のレビュー用モードと同じ返事）
-    bot_react(id, event_json)        -> Promise<返事の JSON>（mjcore.js の botReact。推論は onnxruntime-web）
+    bot_new(seat, role) -> int       Miai の 1 席（mjmiai.js の sessionNew。重みは全員で 1 つ）
+    bot_react(id, event_json)        -> Promise<Mikiri の答えの JSON>（mjmiai.js の feed。with_outcome = 1）
     bot_free(id)
     store_get_settings() / store_put_settings(json) / store_list_games() / store_get_game(id) /
     store_put_game(id, record_json, meta_json)     IndexedDB（どれも Promise。無い時は ""）
@@ -22,6 +22,7 @@ import traceback
 
 import mjworker_js as host  # noqa: I001  mjworker.js が registerJsModule で渡した物
 
+from mjcoach.miai import MiaiSeat
 from mjcoach.websession import WebSession
 
 _loop: asyncio.AbstractEventLoop | None = None
@@ -40,22 +41,29 @@ def _fatal(where: str) -> None:
 
 
 class JsBot:
-    """WebSession の make_bot が返す物（async react(event) -> dict と close()）。"""
+    """WebSession の make_bot が返す物（async react(event) -> dict と close()）。
+
+    Mikiri（JS 側）の答えを、PC 版と同じ MiaiSeat で Mortal のレビュー用モードと同じ形の返事に直す。
+    合法手・シャンテン数は MiaiSeat の PlayerState（libriichi の代わり = mjcore.wasm）から取る。
+    """
 
     def __init__(self, seat: int, role: str) -> None:
         self.seat = seat
         self.role = role
+        self.mine = MiaiSeat(seat)
         self.id: int | None = int(host.bot_new(seat, role))
 
     async def react(self, event: dict) -> dict:
         if self.id is None:
             raise RuntimeError(f"閉じたボット（席 {self.seat}）に通知を渡した")
-        return json.loads(await host.bot_react(self.id, _dumps(event)))
+        self.mine.observe(event)
+        analysis = await host.bot_react(self.id, _dumps(event))
+        return self.mine.reply(event, str(analysis))
 
     def close(self) -> None:
         i, self.id = self.id, None
         if i is not None:
-            host.bot_free(i)   # 推論の途中なら、JS 側が終わってから消す
+            host.bot_free(i)
 
 
 class IdbStore:
