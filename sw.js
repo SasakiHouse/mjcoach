@@ -12,15 +12,15 @@
 //                        （対局の途中で中身が入れ替わらないように、skipWaiting はしない）。
 //   読み込み（fetch）    FILES にあるファイルは、しまってある物を返す。無ければネットから。
 //                        ? 以下（?seed=N など）は見ないで名前だけで探し、応答の URL は頼まれた URL のままにする。
-const VERSION = "de99d9e1de05";
+const VERSION = "775ad7deab66";
 const FILES = {
- "app.js": "93959dc21dede7e0",
+ "app.js": "2b663e1a8e2a7192",
  "icon-180.png": "05bf57450334311b",
  "icon-192.png": "abf0faf5c937a8ff",
  "icon-512.png": "55bad187c6047f5b",
  "icon-maskable-512.png": "466f2e188021dbea",
  "icon.png": "f88262a9badc422b",
- "index.html": "56c7b47d54d0f023",
+ "index.html": "fe463bd405daba2d",
  "licenses/AGPL-3.0.txt": "8486a10c4393cee1",
  "licenses/MPL-2.0.txt": "24a05c14fa1e7009",
  "licenses/Miai-MODEL-LICENSE.txt": "b11e4bdff0567412",
@@ -33,15 +33,15 @@ const FILES = {
  "miai/MODEL-LICENSE.txt": "b11e4bdff0567412",
  "miai/riichi-4p-2612.safetensors": "00c647edef44bcce",
  "mikiri/mikiri.js": "165462222dc9b6a4",
- "mikiri/mikiri.json": "7ddfeddcaea83c98",
+ "mikiri/mikiri.json": "8c3dd3cd929251ac",
  "mikiri/mikiri.wasm": "f37e128716098726",
- "mjapp.zip": "036bda8cbe115454",
+ "mjapp.zip": "1586eb967a725030",
  "mjcore.js": "d63ea6fe5354e14d",
  "mjcore.wasm": "46a870079d440625",
- "mjmiai.js": "89559ec454125430",
- "mjmiai_worker.js": "7dec6883162d7c6a",
+ "mjmiai.js": "9cb793279e2655d9",
+ "mjmiai_worker.js": "beb3f1869ce4d769",
  "mjoffline.js": "7d85a5e12c73cd5b",
- "mjworker.js": "60709fa84f780882",
+ "mjworker.js": "5c8c81184f741756",
  "phone.css": "26d0f64ed139bcfb",
  "phone.js": "bde6572a490566ea",
  "pyodide/pyodide-lock.json": "5dc2fc119108bc14",
@@ -49,7 +49,7 @@ const FILES = {
  "pyodide/pyodide.asm.wasm": "e14d49ceca9b4a0e",
  "pyodide/pyodide.esm.js": "1bb8cc14f9405aaa",
  "pyodide/python_stdlib.zip": "2bd3394a145bfbbe",
- "style.css": "88ad47350b543fa4",
+ "style.css": "6edeb97db19044da",
  "tiles/Chun.svg": "6f4a1390d3cd9586",
  "tiles/Haku.svg": "54539e97df69cda5",
  "tiles/Hatsu.svg": "bffb3020921665f4",

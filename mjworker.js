@@ -279,8 +279,10 @@ function makeHost(miai) {
     post_msg: (text) => post({ t: "msg", data: String(text) }),
     post_api: (id, status, body) => post({ t: "api", id, status, body: String(body) }),
     post_fatal: (text) => fatal(text),
-    bot_new: (seat, role) => {
-      const id = miai.sessionNew(Number(seat), String(role) === "coach");   // 順位の見込みはコーチだけ
+    // bot: ボット ID（打ち方のモード。mjcoach/play_modes.py）。無ければ mjmiai.js の BOT
+    bot_new: (seat, role, bot) => {
+      const id = miai.sessionNew(Number(seat), String(role) === "coach",   // 順位の見込みはコーチだけ
+        bot === undefined || bot === null ? undefined : String(bot));
       bots.set(id, String(role));
       return id;
     },

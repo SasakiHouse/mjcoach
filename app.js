@@ -53,6 +53,8 @@ const KYOKU_END_PAUSE_MS = { hora: 2500, ryukyoku: 1800, fast: 150 };
 // ---------------------------------------------------------------- 状態
 let ws = null;
 let settings = null;
+let playModes = [];        // AI の打ち方のモード（hello で届く。mjcoach/play_modes.py の ui_table）
+let trendsMode = null;     // 傾向で見るモード（null = まだ選んでいない: 今の設定のモード。その牌譜が無ければすべて）
 const live = { snapshot: null, prompt: null, phase: "idle", waiting: null, flagged: [], lastReview: null, gameEnd: null };
 let viewing = null;        // 見直し中の局面 { s: snapshot, label }
 let riichiMode = false;
@@ -313,6 +315,7 @@ function localFatal(text, stopped) {
 function onMessage(m) {
   switch (m.t) {
     case "hello":
+      if (Array.isArray(m.play_modes)) { playModes = m.play_modes; renderPlayModes(); }
       settings = m.settings; applySettingsToForm(); renderToggles(); restore(m.state); break;
     case "settings":
       settings = m.settings; applySettingsToForm(); renderToggles(); render(); renderHint(); break;
@@ -1186,18 +1189,49 @@ async function loadGames() {
 const pct = (x) => `${Math.round(x * 100)}%`;
 const ptx = (x) => x.toFixed(2);
 
+const modeLabel = (key) => (playModes.find((m) => m.key === key) || {}).label || key;
+
 async function loadTrends() {
   const box = $("#trends-box");
+  const auto = trendsMode === null;
+  const mode = auto ? (settings && settings.play_mode) || "all" : trendsMode;
   let t;
-  try { t = await apiGet("/api/trends"); } catch (e) { box.replaceChildren(el("p", "muted", "読み込めませんでした。")); return; }
+  try {
+    t = await apiGet("/api/trends?mode=" + encodeURIComponent(mode));
+    // まだ選んでいない時: 今のモードの牌譜が無く、ほかのモードにはあるなら、すべてを見せる
+    const others = t && t.mode_games ? Object.values(t.mode_games).reduce((a, b) => a + b, 0) : 0;
+    if (auto && mode !== "all" && t && !t.error && !t.games && others) t = await apiGet("/api/trends?mode=all");
+  } catch (e) { box.replaceChildren(el("p", "muted", "読み込めませんでした。")); return; }
   renderTrends(t);
+}
+
+/** 傾向の上の「AI の打ち方」の選び方（すべて / モードごと。かっこの中は半荘の数） */
+function trendsModePicker(t) {
+  const row = el("div", "trends-mode");
+  row.append(el("span", "small", "AI の打ち方:"));
+  const sel = el("select");
+  const games = t.mode_games || {};
+  const total = Object.values(games).reduce((a, b) => a + b, 0);
+  const add = (value, text) => { const o = el("option", "", text); o.value = value; sel.append(o); };
+  add("all", "すべて（" + total + "）");
+  playModes.forEach((m) => add(m.key, m.label + "（" + (games[m.key] || 0) + "）"));
+  sel.value = t.play_mode || "all";
+  sel.addEventListener("change", () => { trendsMode = sel.value; loadTrends(); });
+  row.append(sel);
+  return row;
 }
 
 function renderTrends(t) {
   const box = $("#trends-box");
   box.replaceChildren();
   if (!t || t.error) { box.append(el("p", "muted", "読み込めませんでした。")); return; }
+  if (t.mode_games && playModes.length) box.append(trendsModePicker(t));
+  const filtered = !!t.play_mode && t.play_mode !== "all";
   if (!t.decisions) {
+    if (filtered) {
+      box.append(el("p", "muted", "「" + modeLabel(t.play_mode) + "」で打った牌譜は、まだありません。上で「すべて」かほかの打ち方を選ぶと、その牌譜の傾向を見られます。"));
+      return;
+    }
     box.append(el("p", "muted", "まだ数えられる牌譜がありません。半荘を打つと、自分の判断が Miai とずれやすい場面をここにまとめます。"));
     if (t.skipped_old) box.append(el("p", "muted small", `Mortal の頃の牌譜 ${t.skipped_old} 件は、評価の目盛りが違うので数えていません。`));
     return;
@@ -1225,6 +1259,9 @@ function renderTrends(t) {
   });
   box.append(tbl);
   box.append(el("p", "muted small", "損は、Miai の推奨と自分の手の評価値の差（順位点込みの pt）。おすすめは Miai の判断の傾向で、いつも正しいとは限りません。"));
+  const used = Object.values(t.mode_games || {}).filter((n) => n > 0).length;
+  if (!filtered && used > 1) box.append(el("p", "muted small", "打ち方によって Miai の推奨と pt の目盛りが違います。打ち方ごとに見ると、より正確です。"));
+  if (playModes.length) box.append(el("p", "muted small", "打ち方を選べるようになる前の牌譜は「ラス回避」で数えています。"));
   if (t.skipped_old) box.append(el("p", "muted small", `Mortal の頃の牌譜 ${t.skipped_old} 件は、評価の目盛りが違うので数えていません。`));
 }
 
@@ -1317,9 +1354,28 @@ function viewerJumpMine(dir) {
 }
 
 // ---------------------------------------------------------------- 設定とタブ
+/** 設定の「AI の打ち方」（モードごとに、名前・短い説明・順位ボーナス） */
+function renderPlayModes() {
+  const box = $("#set-play-mode");
+  box.replaceChildren();
+  playModes.forEach((m) => {
+    const lab = el("label");
+    const r = el("input");
+    r.type = "radio"; r.name = "play_mode"; r.value = m.key;
+    r.addEventListener("change", () => { if (r.checked) patchSettings({ play_mode: m.key }); });
+    const body = el("span");
+    body.append(el("span", "pm-name", m.label), el("br"), el("span", "pm-desc small", m.desc));
+    if (m.bonus) body.append(el("br"), el("span", "muted small", m.bonus));
+    lab.append(r, body);
+    box.append(lab);
+  });
+  if (settings) applySettingsToForm();
+}
+
 function applySettingsToForm() {
   if (!settings) return;
   $$('input[name="mode"]').forEach((r) => { r.checked = r.value === settings.mode; });
+  $$('input[name="play_mode"]').forEach((r) => { r.checked = r.value === settings.play_mode; });
   $("#set-pause").checked = !!settings.pause_on_bad;
   $("#set-hint").checked = !!settings.hint;
   $("#set-threshold").value = settings.threshold;
