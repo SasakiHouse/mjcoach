@@ -128,12 +128,44 @@ function seatWorker(url) {
 }
 
 /**
+ * 1 つのワーカーに複数の席を載せた時の順番待ち。ワーカーには 1 つずつ渡し、次に何を渡すかをここで選ぶ。
+ * 答えを待たれている席（urgent: その席の手番や鳴きの判断）があれば、その席の通知を先に計算する。
+ * 同じ席の通知は必ず届いた順のまま（席ごとの局面の進み方と答えは、順番を入れ替えても変わらない）。
+ * 待たれていない席の分は、ほかの人の番の間に追いつく。
+ */
+function scheduled(sw) {
+  const q = [];   // { sid, msg, urgent, resolve, reject }
+  let busy = false;
+  const pump = () => {
+    if (busy || !q.length) return;
+    const u = q.findIndex((x) => x.urgent);
+    const sid = u < 0 ? q[0].sid : q[u].sid;
+    const i = q.findIndex((x) => x.sid === sid);   // その席の一番古い通知から
+    const [it] = q.splice(i, 1);
+    busy = true;
+    sw.call(it.msg).then(it.resolve, it.reject).finally(() => { busy = false; pump(); });
+  };
+  return {
+    call(msg, transfer = [], urgent = false) {
+      if (msg.t === "init") return sw.call(msg, transfer);
+      return new Promise((resolve, reject) => {
+        q.push({ sid: msg.sid, msg, urgent, resolve, reject });
+        pump();
+      });
+    },
+    terminate: () => sw.terminate(),
+  };
+}
+
+/**
  * Miai を用意する。workers 個のワーカーに 1 つずつ重みを持たせ、席を順に割り振る。
- * workers の既定: 4（CPU が少ない端末では減らす）。0 ならこのスレッドの中（loadMiaiLocal）。
+ * workers の既定: 4（4 コア未満と答える端末では減らす）。0 ならこのスレッドの中（loadMiaiLocal）。
  */
 export async function loadMiai({ moduleUrl, modelBytes, bot = BOT, topK = TOP_K, wasmBinary, workers, workerUrl } = {}) {
   const cores = Number(globalThis.navigator?.hardwareConcurrency) || 2;
-  const n = workers ?? Math.max(1, Math.min(4, cores - 1));
+  // コーチと相手 3 人で 4 つ。Safari（iPhone）は 6 コアでも 4 と答えるので、4 と答えたら 4 つにする
+  // （3 つだと相手 2 人が 1 つを分け合い、その 2 人だけ打つのが遅くなる）。4 未満の端末は 1 つ控える
+  const n = workers ?? (cores >= 4 ? 4 : Math.max(1, cores - 1));
   if (n <= 0 || typeof Worker === "undefined") {
     const local = await loadMiaiLocal({ moduleUrl, modelBytes, bot, topK, wasmBinary });
     return { ...local, feed: async (id, json, outcome = true) => local.feed(id, json, outcome) };
@@ -143,7 +175,7 @@ export async function loadMiai({ moduleUrl, modelBytes, bot = BOT, topK = TOP_K,
   const pool = [];
   // 1 つずつ読む（重みの写しを同時に何個も持たない。スマホのメモリのため）
   for (let i = 0; i < n; i++) {
-    const sw = seatWorker(url);
+    const sw = scheduled(seatWorker(url));
     const model = modelBytes.slice(0);
     const wasm = wasmBinary ? wasmBinary.slice(0) : undefined;
     await sw.call({ t: "init", moduleUrl, modelBytes: model, wasmBinary: wasm, bot, topK },
@@ -166,10 +198,11 @@ export async function loadMiai({ moduleUrl, modelBytes, bot = BOT, topK = TOP_K,
       w.call({ t: "new", sid: id, seat: Number(seat), outcome: !!outcome }).catch(() => {});
       return id;
     },
-    feed(id, eventJson, outcome = true) {
+    // urgent: 答えを待っている通知か（既定は待っている。待たずに渡す通知は false）
+    feed(id, eventJson, outcome = true, urgent = true) {
       const x = sessions.get(id);
       if (!x) return Promise.reject(new Error(`Miai の席 ${id} が無い`));
-      return x.w.call({ t: "feed", sid: x.sid, json: String(eventJson), outcome: !!outcome });
+      return x.w.call({ t: "feed", sid: x.sid, json: String(eventJson), outcome: !!outcome }, [], !!urgent);
     },
     sessionFree(id) {
       const x = sessions.get(id);
