@@ -58,6 +58,7 @@
         <button data-auto="win" title="和了できる時に、自動で和了する">自動和了</button>
         <button data-auto="nocall" title="チー・ポン・カンを聞かれた時に、自動で見送る（ロンは聞かれる）">鳴きなし</button>
         <button data-auto="tsumogiri" title="この局のあいだ、自動でツモ切りする">ツモ切り</button>
+        <button id="btn-assist" title="どれを切ればいいかのおすすめ（Miai）を、手牌の上に出す。🔻 が第一候補、▼ が第二・第三候補">アシスト</button>
       </div>
 
       <div id="waits-box" hidden></div>
@@ -145,7 +146,7 @@
         <label><input type="checkbox" id="set-pause"> 悪手の指摘が出たら、OK を押すまで止める</label>
       </div>
       <div class="field">
-        <label><input type="checkbox" id="set-hint"> 打つ前にヒント（Miai の推奨）を見せる</label>
+        <label><input type="checkbox" id="set-hint"> 打つ前にヒント（Miai の推奨）を見せる（左下の「アシスト」と同じ。切る牌の上に 🔻・▼）</label>
       </div>
       <div class="field">
         <div class="label">悪手とみなす評価値の差</div>

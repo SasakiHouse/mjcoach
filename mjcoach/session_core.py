@@ -155,13 +155,17 @@ def build_prompt(legal: dict, view: TableState) -> dict:
 
 
 def hint_data(legal: dict, coach_reply: dict, settings: dict) -> dict | None:
-    """打つ前のヒント（設定でオンの時だけ）。"""
-    if not settings["hint"]:
-        return None
+    """打つ前のヒント（Miai の推奨）。設定のオン・オフにかかわらず送り、画面が settings["hint"] を見て出す
+    （アシストのボタンで、手番の途中でも出し入れできるように）。
+
+    best: 推奨の手、candidates: 上位 3 つの手、discards: 切る牌の上位 3 つ（打牌の中だけで比べた物。
+    手牌の上の 🔻・▼ に使う）。
+    """
     h = hint(legal, coach_reply)
     if not h:
         return None
-    return {"best": slim_cand(h["best"]), "candidates": [slim_cand(c) for c in h["candidates"]]}
+    return {"best": slim_cand(h["best"]), "candidates": [slim_cand(c) for c in h["candidates"]],
+            "discards": [slim_cand(c) for c in h["discards"]]}
 
 
 def prompt_msg(pid: int, prompt: dict, hint: dict | None) -> dict:

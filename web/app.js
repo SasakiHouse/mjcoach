@@ -247,9 +247,9 @@ function localFatal(text, stopped) {
 function onMessage(m) {
   switch (m.t) {
     case "hello":
-      settings = m.settings; applySettingsToForm(); restore(m.state); break;
+      settings = m.settings; applySettingsToForm(); renderToggles(); restore(m.state); break;
     case "settings":
-      settings = m.settings; applySettingsToForm(); break;
+      settings = m.settings; applySettingsToForm(); renderToggles(); render(); renderHint(); break;
     case "starting":
       live.phase = "starting"; live.snapshot = null; live.prompt = null; live.flagged = []; live.lastReview = null; live.gameEnd = null;
       live.waiting = null; auto.win = auto.nocall = auto.tsumogiri = false; renderToggles();
@@ -661,7 +661,6 @@ function renderMySeat(s, p, ev) {
   const prompt = viewing ? null : live.prompt;
   if (p.tiles) {
     const allowed = prompt ? new Set(riichiMode ? prompt.legal.riichi_discards : prompt.legal.discards) : null;
-    const hintPai = prompt && prompt.hint && prompt.hint.best.kind === "dahai" ? prompt.hint.best.tiles[0] : null;
     let i = 0;
     const add = (pai, isTsumo) => {
       const t = tileEl(pai, isTsumo ? "tsumo" : "");
@@ -672,18 +671,36 @@ function renderMySeat(s, p, ev) {
         if (allowed.has(pai)) { t.classList.add("can"); t.addEventListener("click", () => onTileClick(pai, isTsumo)); }
         else if (allowed.size) t.classList.add("cannot");
       }
-      if (hintPai && pai === hintPai) t.classList.add("hint");
       t.addEventListener("mouseenter", () => onTileHover(pai, true));
       t.addEventListener("mouseleave", () => onTileHover(pai, false));
       hand.append(t);
     };
     p.tiles.forEach((pai) => add(pai, false));
     if (p.tsumo) add(p.tsumo, true);
+    if (assistOn() && prompt && prompt.hint) markAssist(hand, prompt.hint, allowed);
   } else {
     for (let i = 0; i < p.count; i++) hand.append(tileEl("back"));
   }
   row.append(hand);
   if (p.melds.length) row.append(meldsEl(p, ev));
+}
+
+// アシスト（左下のボタン = 設定の「ヒント」）: 切る牌のおすすめを手牌の上に出す。
+// 第一候補は 🔻 と光、第二・第三候補は控えめな ▼。切れない牌（リーチの宣言牌に選べない牌など）は飛ばす
+const assistOn = () => !!(settings && settings.hint);
+function markAssist(hand, hint, allowed) {
+  const ranked = (hint.discards || []).map((c) => c.tiles[0]).filter((pai) => !allowed || allowed.has(pai)).slice(0, 3);
+  const tiles = [...hand.querySelectorAll(".tile[data-pai]")];
+  const used = new Set();
+  ranked.forEach((pai, r) => {
+    // 同じ牌が何枚かある時は、ツモ牌を優先し、無ければ右端の 1 枚に付ける
+    const same = tiles.filter((t) => t.dataset.pai === pai && !used.has(t));
+    const t = same.find((x) => x.classList.contains("tsumo")) || same[same.length - 1];
+    if (!t) return;
+    used.add(t);
+    if (r === 0) t.classList.add("hint");
+    t.append(el("span", r === 0 ? "assist first" : "assist", r === 0 ? "🔻" : "▼"));
+  });
 }
 
 // 手牌にマウスを乗せた時: 卓の同じ牌を光らせ、切るとテンパイなら待ちを出す
@@ -768,7 +785,8 @@ function tryAuto(p) {
   }, 320);
 }
 function renderToggles() {
-  $$("#toggles button").forEach((b) => b.classList.toggle("on", !!auto[b.dataset.auto]));
+  $$("#toggles button[data-auto]").forEach((b) => b.classList.toggle("on", !!auto[b.dataset.auto]));
+  $("#btn-assist").classList.toggle("on", assistOn());
 }
 
 // ---------------------------------------------------------------- コーチの欄
@@ -890,7 +908,7 @@ function flagItem(r, onClick) {
 function renderHint() {
   const box = $("#hint-box");
   const p = live.prompt;
-  if (!p || !p.hint || viewing) { box.hidden = true; return; }
+  if (!p || !p.hint || viewing || !assistOn()) { box.hidden = true; return; }
   box.hidden = false; box.replaceChildren();
   box.append(el("div", "small muted", "ヒント（Miai の推奨）"));
   box.append(actEl(p.hint.best));
@@ -1186,7 +1204,14 @@ function bind() {
     clearTimeout($("#console")._t);
     if (showDiff) $("#console")._t = setTimeout(() => { showDiff = false; render(); }, 3500);
   });
-  $$("#toggles button").forEach((b) => b.addEventListener("click", () => {
+  $("#btn-assist").addEventListener("click", () => {
+    if (!settings) return;
+    // すぐ出し入れする（設定は裏で保存。返ってきた settings でもう一度描く）
+    settings = { ...settings, hint: !settings.hint };
+    patchSettings({ hint: settings.hint });
+    sfx("click"); applySettingsToForm(); renderToggles(); render(); renderHint();
+  });
+  $$("#toggles button[data-auto]").forEach((b) => b.addEventListener("click", () => {
     auto[b.dataset.auto] = !auto[b.dataset.auto];
     sfx("click"); renderToggles();
     if (live.prompt) tryAuto(live.prompt);

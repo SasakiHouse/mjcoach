@@ -165,4 +165,5 @@ def hint(legal: dict, coach_reply: dict) -> dict | None:
         return None
     recommended = {k: v for k, v in coach_reply.items() if k != "meta"}
     best = _find(cands, recommended) or cands[0]
-    return {"best": best, "candidates": cands[:3]}
+    discards = [c for c in cands if c["kind"] == "dahai"][:3]
+    return {"best": best, "candidates": cands[:3], "discards": discards}
