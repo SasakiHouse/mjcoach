@@ -530,11 +530,7 @@ table.facts th { color: var(--muted); font-weight: 400; }
 .field .label { font-weight: 700; font-size: 13.5px; }
 .field input[type="number"], .field input[type="text"], .field select, #viewer select { padding: 5px 8px; font: inherit;
   border: 1px solid #3c4a5e; border-radius: 8px; max-width: 100%; background: #121821; color: var(--ink); }
-.play-modes { display: flex; flex-direction: column; gap: 6px; }
-.play-modes label { display: flex; gap: 8px; align-items: flex-start; }
-.play-modes label input { margin-top: 3px; }
-.play-modes .pm-name { font-weight: 700; }
-.play-modes .pm-desc { line-height: 1.5; }
+.play-mode-desc { margin-top: 6px; line-height: 1.5; }
 #hint-box { border: 1px solid #2f8fbf; background: #14283a; border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; }
 
 /* 傾向のタブ */

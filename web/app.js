@@ -1356,26 +1356,34 @@ function viewerJumpMine(dir) {
 // ---------------------------------------------------------------- 設定とタブ
 /** 設定の「AI の打ち方」（モードごとに、名前・短い説明・順位ボーナス） */
 function renderPlayModes() {
-  const box = $("#set-play-mode");
-  box.replaceChildren();
+  const sel = $("#set-play-mode");
+  sel.replaceChildren();
   playModes.forEach((m) => {
-    const lab = el("label");
-    const r = el("input");
-    r.type = "radio"; r.name = "play_mode"; r.value = m.key;
-    r.addEventListener("change", () => { if (r.checked) patchSettings({ play_mode: m.key }); });
-    const body = el("span");
-    body.append(el("span", "pm-name", m.label), el("br"), el("span", "pm-desc small", m.desc));
-    if (m.bonus) body.append(el("br"), el("span", "muted small", m.bonus));
-    lab.append(r, body);
-    box.append(lab);
+    const o = el("option", null, m.label);
+    o.value = m.key;
+    sel.append(o);
   });
+  if (!sel.dataset.bound) {
+    sel.dataset.bound = "1";
+    sel.addEventListener("change", () => { showPlayModeDesc(sel.value); patchSettings({ play_mode: sel.value }); });
+  }
   if (settings) applySettingsToForm();
+}
+
+/** 選んでいる打ち方の説明と順位ボーナス（プルダウンの下に出す） */
+function showPlayModeDesc(key) {
+  const box = $("#set-play-mode-desc");
+  const m = playModes.find((x) => x.key === key);
+  box.replaceChildren();
+  if (!m) return;
+  box.append(el("span", "pm-desc small", m.desc));
+  if (m.bonus) box.append(el("br"), el("span", "muted small", m.bonus));
 }
 
 function applySettingsToForm() {
   if (!settings) return;
   $$('input[name="mode"]').forEach((r) => { r.checked = r.value === settings.mode; });
-  $$('input[name="play_mode"]').forEach((r) => { r.checked = r.value === settings.play_mode; });
+  if (playModes.length) { $("#set-play-mode").value = settings.play_mode; showPlayModeDesc(settings.play_mode); }
   $("#set-pause").checked = !!settings.pause_on_bad;
   $("#set-hint").checked = !!settings.hint;
   $("#set-threshold").value = settings.threshold;
