@@ -30,7 +30,7 @@ EXPORTED_FUNCTIONS='[
   "_malloc","_free",
   "_mikiri_wasm_abi_version",
   "_mikiri_last_error",
-  "_mikiri_model_load_bytes","_mikiri_model_destroy","_mikiri_model_info","_mikiri_model_ring_info",
+  "_mikiri_model_load_bytes","_mikiri_model_load_file","_mikiri_model_destroy","_mikiri_model_info","_mikiri_model_ring_info",
   "_mikiri_ring_create","_mikiri_ring_wrap_external","_mikiri_ring_clone","_mikiri_ring_reset",
   "_mikiri_ring_position","_mikiri_ring_valid_length","_mikiri_ring_storage_bytes","_mikiri_ring_destroy",
   "_mikiri_workspace_create","_mikiri_workspace_destroy",
@@ -72,7 +72,7 @@ em++ -std=c++17 -O3 -msimd128 -fexceptions -fno-rtti \
   -sINITIAL_MEMORY=67108864 \
   -sMAXIMUM_MEMORY=1073741824 \
   -sEXPORTED_FUNCTIONS="${EXPORTED_FUNCTIONS_COMPACT}" \
-  -sEXPORTED_RUNTIME_METHODS='["UTF8ToString","stringToUTF8","lengthBytesUTF8","HEAP8","HEAP16","HEAP32","HEAPU8","HEAPU16","HEAPF32"]' \
+  -sEXPORTED_RUNTIME_METHODS='["FS","UTF8ToString","stringToUTF8","lengthBytesUTF8","HEAP8","HEAP16","HEAP32","HEAPU8","HEAPU16","HEAPF32"]' \
   "${EXTRA_FLAGS[@]}" \
   -o "${OUT_DIR}/${OUT_NAME}"
 

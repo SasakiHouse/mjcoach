@@ -68,12 +68,16 @@ class _Seat:
 
 
 class WebSession:
-    def __init__(self, send, make_bot, store, sleep=None, seed: int | None = None) -> None:
+    def __init__(self, send, make_bot, store, sleep=None, seed: int | None = None,
+                 early_prompt: bool = False) -> None:
         self._send_fn = send
         self.make_bot = make_bot
         self.store = store
         self._sleep_fn = sleep or asyncio.sleep
         self.seed = seed
+        # True: 自分の番は、コーチ（Miai）の計算を待たずにすぐ聞く（prompt の hint は None と hint_pending、
+        # 計算が済んだら {"t": "hint"} を送る）。打った手の採点は、打った後でコーチの答えを待って作る
+        self.early_prompt = early_prompt
         self.settings: dict = _no_llm(settings_mod.merge({}))
         self._loaded = False
         self.task: asyncio.Task | None = None
@@ -222,16 +226,23 @@ class WebSession:
             ev, legals = next(gen)
             while True:
                 # 4 体の計算は、画面に出す前の間（_on_event の sleep）と同時に進める。順番に足さない
-                react = asyncio.ensure_future(
-                    asyncio.gather(*(_maybe_await(bots[s].react(mask_event(ev, s))) for s in range(4))))
+                tasks = [asyncio.ensure_future(_maybe_await(bots[s].react(mask_event(ev, s)))) for s in range(4)]
                 try:
                     await self._on_event(ev, game.view, game.step_kyoku)
+                    if legals[seat] is not None and self.early_prompt:
+                        # 自分の番: コーチの計算と、人が考える時間を重ねる（答えは採点とヒントに使う）
+                        mine = await self._human_turn(legals[seat], tasks[seat])
+                        replies = list(await asyncio.gather(*tasks))
+                        replies[seat] = mine
+                    else:
+                        replies = list(await asyncio.gather(*tasks))
+                        coach_reply = replies[seat]
+                        replies[seat] = NONE if legals[seat] is None else await self._human_turn(legals[seat],
+                                                                                                coach_reply)
                 except BaseException:
-                    react.cancel()
+                    for t in tasks:
+                        t.cancel()
                     raise
-                replies = list(await react)
-                coach_reply = replies[seat]
-                replies[seat] = NONE if legals[seat] is None else await self._human_turn(legals[seat], coach_reply)
                 ev, legals = gen.send(replies)
         except StopIteration as stop:
             return stop.value
@@ -275,7 +286,8 @@ class WebSession:
             self.state.pop("waiting", None)
 
     # ------------------------------------------------------------ 自分の番
-    async def _human_turn(self, legal: dict, coach_reply: dict) -> dict:
+    async def _human_turn(self, legal: dict, coach) -> dict:
+        """coach: コーチの答え（dict）か、それを待つ Future（early_prompt の時）。"""
         view = self.game.view
         reaction = None
         if self._after_reach is not None:
@@ -287,7 +299,8 @@ class WebSession:
                 await self._sleep(core.FORCED_DISCARD_DELAY * float(self.settings["speed"]))
                 reaction = forced
         if reaction is None:
-            reaction = await self._ask(legal, coach_reply, view)
+            reaction = await self._ask(legal, coach, view)
+        coach_reply = await coach if isinstance(coach, asyncio.Future) else coach
         review = core.make_review(legal, coach_reply, reaction, float(self.settings["threshold"]), view,
                                   len(self.game.events), self.names)
         if review is not None:
@@ -295,16 +308,28 @@ class WebSession:
             self._pending_review = review
         return reaction
 
-    async def _ask(self, legal: dict, coach_reply: dict, view) -> dict:
+    async def _ask(self, legal: dict, coach, view) -> dict:
         prompt = core.build_prompt(legal, view)
-        hint_data = core.hint_data(legal, coach_reply, self.settings)
+        hint_task = None
         while True:
+            pending = isinstance(coach, asyncio.Future) and not coach.done()
+            hint_data = None if pending else core.hint_data(
+                legal, coach.result() if isinstance(coach, asyncio.Future) else coach, self.settings)
             self.prompt_id += 1
             pid = self.prompt_id
             msg = core.prompt_msg(pid, prompt, hint_data)
+            if pending:
+                msg["hint_pending"] = True
+                if hint_task is None:
+                    hint_task = asyncio.ensure_future(self._send_hint_later(legal, coach))
             self.state = dict(self.state, phase="playing", prompt=msg)
             self.send(msg)
-            ans = await self._wait_answer(pid)
+            try:
+                ans = await self._wait_answer(pid)
+            except BaseException:
+                if hint_task is not None:
+                    hint_task.cancel()
+                raise
             self.state.pop("prompt", None)
             reaction, after_reach = core.resolve_action(legal, prompt, ans.get("action") or {})
             if reaction is not None:
@@ -312,6 +337,19 @@ class WebSession:
                     self._after_reach = after_reach
                 return reaction
             self.send(dict(core.NOTICE_CANNOT))
+
+    async def _send_hint_later(self, legal: dict, coach: asyncio.Future) -> None:
+        """early_prompt: コーチの答えが出たら、今の問い（state の prompt）にヒントを足して送る。"""
+        try:
+            reply = await asyncio.shield(coach)
+        except BaseException:
+            return   # 失敗は採点の側（_human_turn の await）で出る
+        hint = core.hint_data(legal, reply, self.settings)
+        p = self.state.get("prompt")
+        if not p:
+            return   # もう打った
+        self.state = dict(self.state, prompt=dict(p, hint=hint, hint_pending=False))
+        self.send({"t": "hint", "id": p["id"], "hint": hint})
 
     async def _wait_answer(self, pid: int) -> dict:
         while True:

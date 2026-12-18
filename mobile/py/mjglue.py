@@ -103,7 +103,7 @@ async def start(seed: int | None) -> None:
     global _loop, _ws, _inbox
     _loop = asyncio.get_running_loop()
     _inbox = asyncio.Queue()
-    _ws = WebSession(send=_send, make_bot=JsBot, store=IdbStore(), seed=seed)
+    _ws = WebSession(send=_send, make_bot=JsBot, store=IdbStore(), seed=seed, early_prompt=True)
     await _ws.open()
     _send(_ws.hello())
     _loop.create_task(_pump())

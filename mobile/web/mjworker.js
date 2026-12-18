@@ -177,6 +177,82 @@ const store = {
   }),
 };
 
+// ---------------------------------------------------------------- 書き出しと読み込み（データの引っ越し）
+// iPhone はホーム画面のアプリを消すと、置き場所（IndexedDB）も消えることが多い。牌譜と設定を 1 つの
+// ファイルに書き出し、入れ直した後に読み込めるようにする。ファイルの中身は置き場所の文字列そのまま。
+const BACKUP_FORMAT = "mjcoach-backup";
+const validId = (id) => typeof id === "string" && id.length > 0 && id.length <= 120 && /^[A-Za-z0-9_-]+$/.test(id);
+const isObjText = (s) => {
+  if (typeof s !== "string") return false;
+  try { const v = JSON.parse(s); return v !== null && typeof v === "object" && !Array.isArray(v); } catch { return false; }
+};
+
+async function exportData() {
+  const [settings, ids, games, metaVals, metaKeys] = await idb(["settings", "games", "metas"], "readonly", (tx, done) => {
+    const out = [null, [], [], [], []];
+    const s = tx.objectStore("settings").get("settings");
+    s.onsuccess = () => { out[0] = typeof s.result === "string" ? s.result : null; };
+    const k = tx.objectStore("games").getAllKeys();
+    k.onsuccess = () => { out[1] = k.result; };
+    const g = tx.objectStore("games").getAll();
+    g.onsuccess = () => { out[2] = g.result; };
+    const m = tx.objectStore("metas").getAll();
+    m.onsuccess = () => { out[3] = m.result; };
+    const mk = tx.objectStore("metas").getAllKeys();
+    mk.onsuccess = () => { out[4] = mk.result; };
+    done(out);
+  });
+  const metas = new Map(metaKeys.map((key, i) => [key, metaVals[i]]));
+  const list = [];
+  ids.forEach((id, i) => {
+    const meta = metas.get(id);
+    if (typeof games[i] === "string" && typeof meta === "string") list.push({ id: String(id), record: games[i], meta });
+  });
+  return JSON.stringify({ format: BACKUP_FORMAT, version: 1, exported_at: new Date().toISOString(),
+    settings, games: list });
+}
+
+/** 読み込む。壊れていたら何も書かずに投げる。同じ id の牌譜がもうあれば飛ばす（上書きしない） */
+async function importData(text) {
+  let d;
+  try { d = JSON.parse(String(text)); } catch { throw new Error("麻雀コーチの書き出したファイルではありません（JSON として読めない）"); }
+  if (!d || d.format !== BACKUP_FORMAT || d.version !== 1 || !Array.isArray(d.games)) {
+    throw new Error("麻雀コーチの書き出したファイルではありません");
+  }
+  if (d.settings !== null && d.settings !== undefined && !isObjText(d.settings)) throw new Error("ファイルの設定が壊れています");
+  const seen = new Set();
+  for (const g of d.games) {
+    if (!g || !validId(g.id) || !isObjText(g.record) || !isObjText(g.meta) || seen.has(g.id)) {
+      throw new Error("ファイルの牌譜が壊れています（何も読み込んでいません）");
+    }
+    seen.add(g.id);
+  }
+  const added = await idb(["games", "metas"], "readwrite", (tx, done) => {
+    const keys = tx.objectStore("games").getAllKeys();
+    keys.onsuccess = () => {
+      const have = new Set(keys.result.map(String));
+      let n = 0;
+      for (const g of d.games) {
+        if (have.has(g.id)) continue;
+        tx.objectStore("games").put(g.record, g.id);
+        tx.objectStore("metas").put(g.meta, g.id);
+        n++;
+      }
+      done(n);
+    };
+  });
+  return { added, skipped: d.games.length - added, settings: d.settings ? JSON.parse(d.settings) : null };
+}
+
+async function dataCall(m) {
+  try {
+    const value = m.t === "export" ? await exportData() : await importData(m.text);
+    post({ t: m.t, id: m.id, ok: true, value });
+  } catch (e) {
+    post({ t: m.t, id: m.id, ok: false, error: String(e && e.message || e) });
+  }
+}
+
 // ---------------------------------------------------------------- ボット（mjmiai.js）と時間の記録
 const stats = { load: null, info: null, bots: {} };
 function note(role, totalMs) {
@@ -334,6 +410,8 @@ function dispatch(m) {
 
 self.onmessage = (e) => {
   const m = e.data || {};
+  // 書き出し・読み込みは置き場所だけを使う（Python や Miai の読み込みを待たない。失敗していても使える）
+  if (m.t === "export" || m.t === "import") { dataCall(m); return; }
   if (failed && !ready) {
     // 読み込みに失敗した後: 問い合わせには答えだけ返す（ページが待ち続けないように）
     if (m.t === "api") post({ t: "api", id: m.id, status: 503, body: JSON.stringify({ error: "not ready" }) });

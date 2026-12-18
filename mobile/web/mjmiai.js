@@ -22,7 +22,7 @@
 //
 // 罠:
 // - 答えの文字列は Mikiri の中の 1 つの場所に書かれる。次の feed で上書きされるので、すぐ JS の文字列にする。
-// - mikiri_model_load_bytes は中身を写すので、渡した後のバイト列はすぐ捨ててよい（スマホのメモリのため）。
+// - 重みはファイル置き場に置いて mikiri_model_load_file で読む（Mikiri が中に写すので、読んだ後のファイルとバイト列は捨ててよい）。
 
 export const BOT = "C";        // 天鳳の段位戦に近い順位点（mjcoach/miai.py の BOT と同じ）
 export const TOP_K = 128;      // 合法手を全部返させる（mjcoach/miai.py の TOP_K と同じ）
@@ -42,10 +42,22 @@ export async function loadMiaiLocal({ moduleUrl, modelBytes, bot = BOT, topK = T
   };
 
   const bytes = new Uint8Array(modelBytes);
-  const mp = M._malloc(bytes.length);
-  M.HEAPU8.set(bytes, mp);
-  const model = M._mikiri_model_load_bytes(mp, bytes.length);
-  M._free(mp);
+  const byteLength = bytes.length;
+  // 重みは Mikiri の中のファイル置き場（JS 側のメモリ）に置いてから読ませる。WebAssembly のメモリに一度写してから
+  // mikiri_model_load_bytes で読むと、中でもう 1 つ写しを作るので、その間 2 つ分（約 100 MB）に広がり、
+  // 広がったメモリは後で縮まない（ワーカー 1 つにつき約 50 MB 余分だった）。読み終えたらファイルは消す
+  let model;
+  if (M.FS && M._mikiri_model_load_file) {
+    const path = "/model.safetensors";
+    M.FS.writeFile(path, bytes, { canOwn: true });
+    const pp = cstr(path);
+    try { model = M._mikiri_model_load_file(pp); } finally { M._free(pp); M.FS.unlink(path); }
+  } else {
+    const mp = M._malloc(bytes.length);
+    M.HEAPU8.set(bytes, mp);
+    model = M._mikiri_model_load_bytes(mp, bytes.length);
+    M._free(mp);
+  }
   if (!model) throw new Error("Miai の重みを読めない: " + lastError());
   const initMs = performance.now() - t0;
 
@@ -55,7 +67,7 @@ export async function loadMiaiLocal({ moduleUrl, modelBytes, bot = BOT, topK = T
 
   return {
     initMs,
-    info: { engine: "Mikiri v2612 (WebAssembly)", bot, model_bytes: bytes.length, workers: 0 },
+    info: { engine: "Mikiri v2612 (WebAssembly)", bot, model_bytes: byteLength, workers: 0 },
     sessionNew(seat, outcome = true) {
       const s = M._mikiri_session_create_v2(model, Number(seat), 0, botName, topK);
       if (!s) throw new Error("Miai の席を作れない: " + lastError());
@@ -146,7 +158,9 @@ export async function loadMiai({ moduleUrl, modelBytes, bot = BOT, topK = TOP_K,
     info: { engine: "Mikiri v2612 (WebAssembly)", bot, model_bytes: modelBytes.byteLength, workers: n },
     // 作るのは同期（Python の JsBot が作る時に待たないように）。ワーカーの中では届いた順に作る
     sessionNew(seat, outcome = true) {
-      const w = pool[turn++ % pool.length];
+      // コーチ（自分の席。outcome あり）は 1 つのワーカーを独り占めにする。相手の計算の後ろに並ばず、
+      // 自分の番のおすすめと採点がすぐ出るように。相手 3 体は残りのワーカーに順に割り振る
+      const w = pool.length < 2 ? pool[0] : outcome ? pool[0] : pool[1 + (turn++ % (pool.length - 1))];
       const id = nextId++;
       sessions.set(id, { w, sid: id });
       w.call({ t: "new", sid: id, seat: Number(seat), outcome: !!outcome }).catch(() => {});

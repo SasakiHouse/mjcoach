@@ -304,15 +304,26 @@ async def run_web(policy: str, seed: int, settings: dict, scenario: dict | None 
         await asyncio.sleep(0)
 
     ws = WebSession(send=send, make_bot=ProcBot, store=DirStore(WEB_DATA), sleep=None if real_sleep else rec_sleep,
-                    seed=seed)
+                    seed=seed, early_prompt=True)   # スマホ版と同じ（問いを先に送り、ヒントは後から）
     await ws.open()
     player = Player(policy, seed)
     script = Script(scenario)
     await ws.handle({"cmd": "settings", "patch": settings})
     await ws.handle({"cmd": "new_game"})
     stopped = False
+    pending_prompt: dict | None = None
     while True:
         m = await asyncio.wait_for(q.get(), 300)
+        # 問いが先・ヒントが後（early_prompt）: PC 版と比べられるよう、ヒントが届いてから 1 つの問いとして扱う
+        if m["t"] == "prompt" and m.get("hint_pending"):
+            pending_prompt = m
+            continue
+        if m["t"] == "hint":
+            if pending_prompt is None or pending_prompt["id"] != m["id"]:
+                continue
+            m = dict(pending_prompt, hint=m["hint"])
+            m.pop("hint_pending", None)
+            pending_prompt = None
         if m["t"] in ("prompt", "kyoku_end", "game_end"):
             hellos.append(json.dumps(ws.hello(), ensure_ascii=False))
         if waits_review(m, ws.settings):
@@ -335,15 +346,38 @@ async def run_web(policy: str, seed: int, settings: dict, scenario: dict | None 
             q.get_nowait()
     hellos.append(json.dumps(ws.hello(), ensure_ascii=False))
     others = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
-    return {"log": log, "hellos": hellos, "task": ws.task, "other_tasks": len(others),
+    return {"log": fold_hints(log), "hellos": hellos, "task": ws.task, "other_tasks": len(others),
             "gen_state": inspect.getgeneratorstate(ws._gen) if ws._gen is not None else None,
             "bots": list(ws.bots), "ws": ws}
 
 
 # ---------------------------------------------------------------- 比べる
+def fold_hints(log: list[str]) -> list[str]:
+    """後から届いたヒント（{"t": "hint"}）を、その問い（prompt）に戻す。PC 版は問いにヒントが入っている。"""
+    hints: dict[int, object] = {}
+    for x in log:
+        m = json.loads(x)
+        if m.get("t") == "hint":
+            hints[m["id"]] = m["hint"]
+    out = []
+    for x in log:
+        m = json.loads(x)
+        if m.get("t") == "hint":
+            continue
+        if m.get("t") == "prompt" and "hint_pending" in m:
+            m.pop("hint_pending")
+            m["hint"] = hints.get(m["id"], m.get("hint"))
+            x = json.dumps(m, ensure_ascii=False)
+        out.append(x)
+    return out
+
+
+_PENDING = re.compile(r', "hint_pending": (true|false)')
+
+
 def norm(text: str) -> str:
-    """対局の中身でない違い（始めた日時）だけを消す。"""
-    return _ISO.sub("<iso>", _STEM.sub("<time>_", text))
+    """対局の中身でない違い（始めた日時。後から届くヒントの印）だけを消す。"""
+    return _PENDING.sub("", _ISO.sub("<iso>", _STEM.sub("<time>_", text)))
 
 
 def compare_lists(a: list[str], b: list[str]) -> list[int]:
