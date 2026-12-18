@@ -297,7 +297,7 @@ function makeHost(miai) {
       if (role === undefined) return;
       const t0 = performance.now();
       // 順位の見込み（コーチだけ）も要らない。出さなくても局面の進み方（以後の答え）は同じ
-      Promise.resolve(miai.feed(id, String(eventJson), false)).then(
+      Promise.resolve(miai.feed(id, String(eventJson), false, false)).then(   // 待たれていない（後回しにしてよい）
         () => note(role + "_bg", performance.now() - t0),
         (e) => { if (bots.has(id) && !failed.has(id)) failed.set(id, e); },
       );

@@ -7,7 +7,7 @@
   write_sw(out)        sw.js: mobile\\web\\sw.js のひな形に、ファイルの一覧（名前と中身の印）と版を埋める。
                        ほかのファイルを全部置き終わった後、最後に呼ぶ
 
-絵は scripts\\icon_art.py（黒い地に、図形で描いた「中」の牌と ▼。書体は使わない）。
+絵は scripts\\icon_art.py（漆の黒い地に象牙の牌、筆で描いた行書の「中」。書体は使わない）。
 """
 from __future__ import annotations
 
