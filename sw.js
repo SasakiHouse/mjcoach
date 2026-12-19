@@ -12,7 +12,7 @@
 //                        （対局の途中で中身が入れ替わらないように、skipWaiting はしない）。
 //   読み込み（fetch）    FILES にあるファイルは、しまってある物を返す。無ければネットから。
 //                        ? 以下（?seed=N など）は見ないで名前だけで探し、応答の URL は頼まれた URL のままにする。
-const VERSION = "e8befb323c16";
+const VERSION = "d1f5d7502326";
 const FILES = {
  "app.js": "51f33809c81c3a6e",
  "icon-180.png": "05bf57450334311b",
@@ -28,13 +28,13 @@ const FILES = {
  "licenses/Python-LICENSE.txt": "cbf0cfb1f11f3250",
  "licenses/mahjong-LICENSE.txt": "47e3745fba1f6656",
  "licenses/riichi-mahjong-tiles-LICENSE.md": "17996c5e7de4cbbc",
- "licenses/お知らせ.txt": "27ecab6c4c3ff184",
+ "licenses/お知らせ.txt": "1067f7d3435a85ca",
  "manifest.webmanifest": "80a360621827ba42",
  "miai/MODEL-LICENSE.txt": "b11e4bdff0567412",
  "miai/riichi-4p-2612.safetensors": "00c647edef44bcce",
  "mikiri/mikiri.js": "165462222dc9b6a4",
  "mikiri/mikiri.json": "8c3dd3cd929251ac",
- "mikiri/mikiri.wasm": "f37e128716098726",
+ "mikiri/mikiri.wasm": "1560e2c8525ca365",
  "mjapp.zip": "1586eb967a725030",
  "mjcore.js": "d63ea6fe5354e14d",
  "mjcore.wasm": "46a870079d440625",
