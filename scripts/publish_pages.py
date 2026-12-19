@@ -11,6 +11,7 @@
   site\\  配るページ（gh-pages ブランチ。GitHub Pages がそのまま配る）
           = dist\\mobile\\sw.js と、その中の一覧（FILES）にあるファイルだけ。後から置いた物（音の聴き比べのページなど）は入れない
           ＋ .nojekyll（GitHub Pages に「そのまま配って」と伝える空のファイル）
+          gh-pages に別に置いてあるフォルダ（KEEP_SITE。測量士 合格トレーナーの sokuryo\\）は消さずに残す
 
 調べる事（1 つでも当たれば止まる。zip の中も、プログラムの中身（wasm など）も見る）:
   ・config\\publish_words.txt の言葉（この PC のユーザー名・人の名前など。1 行に 1 つ。このファイルは git に入れない）
@@ -38,6 +39,8 @@ SRC, SITE = PUBLIC / "src", PUBLIC / "site"
 REPO_URL = "https://github.com/SasakiHouse/mjcoach.git"
 PAGE_URL = "https://sasakihouse.github.io/mjcoach/"
 WORDS_FILE = PROJ / "config" / "publish_words.txt"
+# gh-pages に麻雀コーチとは別に置いてあるフォルダ。ページを置き直す時も消さない（測量士 合格トレーナー = https://sasakihouse.github.io/mjcoach/sokuryo/）
+KEEP_SITE = frozenset({"sokuryo"})
 
 # ソースに入れないファイル: 作業の覚え書き（個人の名前・この PC のパスが入っている）と、非公開のリポジトリ用の README
 SKIP = {"CLAUDE.md", "README.md"}
@@ -89,11 +92,11 @@ def site_files() -> tuple[str, list[str]]:
     return version, sorted(files) + ["sw.js"]
 
 
-def clear(tree: Path) -> None:
-    """.git 以外を全部消す（無くなったファイルが残らないように、毎回まっさらから置き直す）。"""
+def clear(tree: Path, keep: frozenset[str] = frozenset()) -> None:
+    """.git と keep の名前以外を全部消す（無くなったファイルが残らないように、毎回まっさらから置き直す）。"""
     tree.mkdir(parents=True, exist_ok=True)
     for p in tree.iterdir():
-        if p.name == ".git":
+        if p.name == ".git" or p.name in keep:
             continue
         if p.is_dir():
             shutil.rmtree(p)
@@ -188,7 +191,7 @@ def export() -> str:
     put(PROJ / "vendor" / "Mortal" / "LICENSE", SRC / "LICENSE")
     # ---- ページ
     version, files = site_files()
-    clear(SITE)
+    clear(SITE, KEEP_SITE)
     for n in files:
         put(DIST / n, SITE / n)
     (SITE / ".nojekyll").write_bytes(b"")
@@ -220,10 +223,25 @@ def ensure_repo(tree: Path, branch: str) -> None:
         sys.exit("git の user.email が GitHub の noreply のアドレスではありません（個人のメールアドレスを公開しないため、止めます）")
 
 
+def follow_site(branch: str) -> None:
+    """ページ（gh-pages）を GitHub の最新の上に重ねる。KEEP_SITE のフォルダは GitHub にある物をそのまま残す。
+    （別のところから gh-pages に足された物があっても、押し返されず、消しもしないように）"""
+    run(["git", "fetch", "origin", branch], SITE, check=False)
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"origin/{branch}"], cwd=SITE, capture_output=True).returncode:
+        return   # まだ GitHub に無い（初めて上げる時）
+    run(["git", "reset", "--soft", f"origin/{branch}"], SITE)
+    have = run(["git", "ls-tree", "--name-only", f"origin/{branch}"], SITE).splitlines()
+    for name in sorted(KEEP_SITE):
+        if name in have:
+            run(["git", "checkout", f"origin/{branch}", "--", name], SITE)
+
+
 def push(message: str) -> None:
     version = export()
     for label, tree, branch in (("ソース", SRC, "main"), ("ページ", SITE, "gh-pages")):
         ensure_repo(tree, branch)
+        if tree == SITE:
+            follow_site(branch)
         run(["git", "add", "-A"], tree)
         if run(["git", "status", "--porcelain"], tree):
             msg = f"{message}\n\nページの版: {version}\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n"
