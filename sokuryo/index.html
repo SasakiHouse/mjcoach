@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>測量士 合格トレーナー</title>
+<meta name="description" content="測量士試験の勉強用スマホアプリ。試験日までの日割りメニュー、分野別の択一演習と間違えた問題の反復、数値が毎回変わる計算ドリル、午後記述の要点カード、公式過去問の得点記録ができる。標尺を模した得点ゲージで午前の合格ラインまでの距離を示す。資格試験の問題集、単語カード、学習トラッカーに近い。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#17432f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="測量士">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1512);
+--ink:light-dark(#14201a,#e9efe9);
+--mute:light-dark(#5a6a61,#9fb0a6);
+--deep:light-dark(#17432f,#0f2e21);
+--deepink:#f3f6f1;
+--red:light-dark(#c8261c,#ff6a5c);
+--yel:#f2c230;
+--line:light-dark(#d9e2dc,#26362e);
+--soft:light-dark(#f2f6f3,#15211b);
+--ok:light-dark(#1f7a4a,#5fd39a);
+--ng:light-dark(#c8261c,#ff7b6e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "BIZ UDPGothic",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+a{color:var(--red)}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+.num{font-family:"Barlow Condensed","BIZ UDPGothic",sans-serif;font-weight:700;letter-spacing:.01em}
+header.top{background:var(--deep);color:var(--deepink);padding:calc(14px + env(safe-area-inset-top)) 0 18px}
+header.top h1{font-size:15px;margin:0 0 6px;font-weight:700;opacity:.85}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:16px;align-items:stretch}
+.count{font-size:64px;line-height:1;margin:2px 0}
+.count small{font-size:22px;margin-left:4px}
+.sub{font-size:14px;opacity:.85;margin:0}
+.phase{display:inline-block;margin-top:12px;background:var(--yel);color:#1b1b1b;font-weight:700;font-size:14px;padding:4px 10px;border-radius:4px}
+.staff{position:relative;height:100%;min-height:210px}
+.staff svg{display:block;width:100%;height:100%}
+.banner{background:var(--red);color:#fff;padding:12px 0;font-size:15px}
+.banner b{font-size:16px}
+.banner a{color:#fff}
+main{padding:18px 0 8px}
+h2{font-size:22px;line-height:1.25;margin:26px 0 10px}
+h3{font-size:17px;margin:18px 0 8px}
+p{margin:8px 0}
+.muted{color:var(--mute);font-size:14px}
+.big{width:100%;min-height:56px;border:0;border-radius:10px;background:var(--red);color:#fff;font-size:18px;font-weight:700;margin:12px 0}
+.btn{min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--deep);background:transparent;font-weight:700}
+:root[data-theme=dark] .btn{border-color:#6fae8c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .btn{border-color:#6fae8c}}
+.btn.fill{background:var(--deep);color:var(--deepink);border-color:var(--deep)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.menu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
+.menu div{background:var(--soft);border-radius:10px;padding:10px 12px}
+.menu .num{font-size:34px;line-height:1}
+.menu span{display:block;font-size:13px;color:var(--mute)}
+.bars{display:grid;gap:10px;margin:10px 0}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.6em;gap:8px;align-items:center;font-size:14px}
+.track{height:14px;background:var(--soft);border-radius:7px;position:relative;overflow:hidden}
+.fl{height:100%;background:var(--deep);border-radius:7px}
+.track .fl.low{background:var(--red)}
+.track i{position:absolute;top:0;bottom:0;left:64.3%;width:2px;background:var(--yel)}
+.bar b{text-align:right}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
+.chip{flex:none;min-height:40px;padding:6px 14px;border-radius:20px;border:1px solid var(--line);background:var(--bg);font-size:14px}
+.chip.on{background:var(--deep);color:var(--deepink);border-color:var(--deep)}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0;background:var(--bg)}
+.qhead{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute);margin-bottom:6px}
+.qtext{font-size:17px;font-weight:700;line-height:1.6}
+.choices{display:grid;gap:8px;margin-top:12px}
+.choice{text-align:left;min-height:48px;padding:10px 12px;border-radius:10px;border:2px solid var(--line);background:var(--bg);line-height:1.5;display:grid;grid-template-columns:1.6em minmax(0,1fr);gap:6px}
+.choice.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,var(--bg))}
+.choice.ng{border-color:var(--ng);background:color-mix(in srgb,var(--ng) 12%,var(--bg))}
+.choice:disabled{cursor:default}
+.expl{margin-top:12px;padding:12px;border-radius:10px;background:var(--soft);font-size:15px}
+.expl .res{font-weight:700;font-size:17px}
+.expl .res.ok{color:var(--ok)}.expl .res.ng{color:var(--ng)}
+.sol{font-size:15px;line-height:1.8;overflow-wrap:anywhere}
+.prog{height:6px;background:var(--soft);border-radius:3px;overflow:hidden;margin:4px 0 10px}
+.prog div{height:100%;background:var(--yel)}
+.flag{border:0;background:none;color:var(--mute);font-size:13px;text-decoration:underline;min-height:32px;padding:0}
+.list{display:grid;gap:8px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
+.item small{display:block;color:var(--mute);font-size:13px}
+.pill{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--soft);color:var(--mute);white-space:nowrap}
+.pill.ok{color:var(--ok)}.pill.ng{color:var(--ng)}
+input[type=number],select{font-size:16px;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:6.5em}
+label{font-size:14px}
+.links a{display:inline-block;margin:2px 10px 2px 0;font-size:14px;min-height:32px}
+.cardface{min-height:120px}
+.back{white-space:pre-line;font-size:15px;line-height:1.75;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60px;text-decoration:none;color:var(--mute);font-size:12px;gap:2px}
+nav.tabs a svg{width:24px;height:24px}
+nav.tabs a.on{color:var(--red);font-weight:700}
+.steps{display:grid;gap:6px;margin:8px 0}
+.step{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:14px}
+.step.now{outline:2px solid var(--yel)}
+.step b{display:block;font-size:15px}
+.pass{font-weight:700}.pass.ok{color:var(--ok)}.pass.ng{color:var(--ng)}
+.hint{font-size:13px;color:var(--mute);margin-top:4px}
+@media(prefers-reduced-motion:no-preference){.fill,.prog div{transition:width .3s}}
+</style>
+</head>
+<body>
+<header class="top">
+ <div class="wrap hero">
+  <div>
+   <h1>測量士 合格トレーナー</h1>
+   <div class="num count" id="days">—<small>日</small></div>
+   <p class="sub" id="examline">試験日 2027年5月16日（日）まで</p>
+   <span class="phase" id="phase">基礎固め期</span>
+   <p class="sub" id="streak" style="margin-top:10px"></p>
+  </div>
+  <div class="staff" id="staff" aria-label="午前の推定得点ゲージ"></div>
+ </div>
+</header>
+<div class="banner" id="deadline" hidden><div class="wrap"><b>願書は2027年1月14日（木）の消印まで。</b> 残り<span id="dl"></span>日。<a href="https://www.gsi.go.jp/LAW/R9shiken_00001.html">国土地理院の受験案内</a></div></div>
+<main class="wrap" id="view"></main>
+<nav class="tabs" id="tabs"></nav>
+<script>
+{
+/* ===== 基本情報（国土地理院 令和9年受験案内・過去問ページより） ===== */
+const EXAM = new Date(2027, 4, 16);
+const DEADLINE = new Date(2027, 0, 14);
+const GSI = 'https://www.gsi.go.jp/common/';
+const FIELDS = {law:'法規・一般', geo:'測地測量', map:'測図測量・GIS', pc:'三次元点群', app:'応用測量'};
+const FKEYS = Object.keys(FIELDS);
+
+/* ===== 択一問題（AI作成の類題） ===== */
+const Q = [
+['law','測量法の「公共測量」の説明として、正しいものはどれか。','基本測量以外の測量のうち、実施に要する費用の全部又は一部を国又は公共団体が負担し、又は補助して実施するもの（局地的なものや高い精度を必要としないものなど政令で定めるものを除く）',['国土地理院が行う、すべての測量の基礎となる測量','民間事業者が自らの費用で行う測量のうち、面積が1km²を超えるもの','都道府県が行う測量に限られ、市町村が行う測量は含まない','建物に関する測量も含め、国が費用を負担するすべての測量'],'すべての測量の基礎は「基本測量」（国土地理院が実施）。公共測量は国・公共団体が費用を負担・補助する測量で、局地的な測量や高い精度を必要としない測量は政令で除かれる。'],
+['law','測量計画機関が公共測量を実施しようとするとき、観測機械の種類、観測法、計算法などを定めた作業規程について、測量法上必要な手続きはどれか。','あらかじめ国土交通大臣の承認を得る',['国土地理院の長に届け出るだけでよい','都道府県知事の承認を得る','測量作業機関が独自に定め、承認は不要','公益社団法人日本測量協会の認定を受ける'],'作業規程は「あらかじめ国土交通大臣の承認を得なければならない」。手続きの実務は国土地理院を通じて行う。変更するときも同じ。'],
+['law','公共測量を実施しようとするとき、測量計画機関が実施計画書を提出して求めなければならないものはどれか。','国土地理院の長の技術的助言',['国土交通大臣の承認','都道府県知事の許可','測量作業機関の同意','総務大臣の届出受理'],'実施計画書は国土地理院の長に提出して「技術的助言」を求める。作業規程の「承認」と混同しやすいので区別して覚える。'],
+['law','公共測量の測量成果を得たときの測量計画機関の手続きとして、正しいものはどれか。','遅滞なく、その写しを国土地理院の長に送付する',['5年以内に国土交通大臣に原本を提出する','測量作業機関が保管し、送付は不要','都道府県知事に届け出て公告する','請求があった場合に限り国土地理院に送付する'],'公共測量の成果は「遅滞なく、写しを国土地理院の長に送付」。国土地理院の長は審査して結果を通知する。'],
+['law','測量士と測量士補の役割として、正しいものはどれか。','測量士は測量に関する計画を作製し又は実施し、測量士補は測量士の作製した計画に従い測量に従事する',['測量士補も単独で測量計画を作製できる','測量士は計画の作製のみを行い、実施には従事できない','測量士補は公共測量には従事できない','基本測量には測量士しか従事できず、測量士補は従事できない'],'測量法の規定どおり。基本測量・公共測量に技術者として従事するのは測量士又は測量士補。'],
+['law','測量法の「測量の基準」で、距離及び面積はどの面上の値で表示するとされているか。','回転楕円体の表面上',['平均海面上','ジオイド面上','平面直角座標系の平面上','地表面上'],'位置は地理学的経緯度と平均海面からの高さで表示。距離及び面積は回転楕円体の表面上の値。'],
+['law','測量法で定める測量標の種類に含まれないものはどれか。','恒久標識',['永久標識','一時標識','仮設標識'],'測量標は永久標識・一時標識・仮設標識の3種類。',4],
+['law','測量業者の営業所に関する規定として、正しいものはどれか。','営業所ごとに測量士を1人以上置かなければならない',['本店にだけ測量士を1人以上置けばよい','営業所ごとに測量士補を2人以上置かなければならない','営業所には測量士か一級建築士のいずれかを置けばよい','測量業者は測量士を置く義務はない'],'営業所ごとに測量士1人以上。測量士補だけでは足りない。'],
+['law','測量業者の登録の有効期間はどれか。','5年',['1年','3年','7年','10年'],'有効期間は5年。引き続き営業するには更新の登録を受ける。'],
+['law','基本測量の測量成果を使用して基本測量以外の測量を実施しようとする者が、あらかじめ得なければならないものはどれか。','国土地理院の長の承認',['国土交通大臣の許可','都道府県知事の承認','測量計画機関の同意','市町村長への届出'],'基本測量の成果の使用は国土地理院の長の承認。承認されないのは、申請手続きが法令に違反する場合や、測量の正確さを確保するうえで適切でない場合（令和8年 午後No.1でも出題）。'],
+['law','同じ精度で n 回測定した値の平均値の標準偏差は、1回の測定の標準偏差 σ の何倍か。','1/√n 倍',['1/n 倍','√n 倍','n 倍','1/n² 倍'],'平均値の標準偏差は σ/√n。4回測れば半分になる。'],
+['law','水準測量で複数路線の観測値から最確値を求めるときの重みとして、正しいものはどれか。','路線長に反比例させる',['路線長に比例させる','路線長の2乗に比例させる','すべての路線で等しくする','観測点数の2乗に比例させる'],'水準測量の重みは距離に反比例（1/S）。角観測の重み（対回数に比例）と混同しない。'],
+['law','測量法で、位置を表示する方法の原則として正しいものはどれか。','地理学的経緯度及び平均海面からの高さ',['平面直角座標及び楕円体高','地心直交座標のみ','UTM座標及びジオイド高','極座標及び楕円体高'],'原則は経緯度と平均海面からの高さ。場合により直角座標・極座標・地心直交座標で表示できる。'],
+['geo','公共測量のGNSS測量で、観測に使う衛星の最低高度角として標準とされる値はどれか。','15°',['5°','10°','20°','30°'],'高度角15°以上の衛星を使う。低い衛星は大気遅延とマルチパスの影響が大きい。'],
+['geo','GPSとGLONASSを併用してスタティック観測を行う場合、必要な衛星数として正しいものはどれか。','5衛星以上（それぞれの衛星系から2衛星以上）',['4衛星以上（どちらか一方の衛星系のみで可）','3衛星以上','6衛星以上（それぞれ3衛星以上）','8衛星以上'],'GPSのみなら4衛星以上。2つの衛星系を混ぜると系間の時計差が未知数に加わるので5衛星以上で、各系2衛星以上。'],
+['geo','GNSS測量の誤差について、正しいものはどれか。','電離層遅延は周波数によって異なるため、2周波の観測で軽減できる',['対流圏遅延は2周波の観測で完全に消去できる','マルチパスは基線解析ですべて除去されるので選点で考慮しなくてよい','PDOPの値が大きいほど測位精度は良い','サイクルスリップは衛星時計の誤差のことである'],'電離層は分散性媒質なので2周波で軽減できる。対流圏は周波数に依存しないので2周波では消せない（モデルで補正）。'],
+['geo','トータルステーションの水平角観測で、望遠鏡の正・反の観測を平均しても消去できない誤差はどれか。','鉛直軸誤差',['視準軸誤差','水平軸誤差','目盛盤の偏心誤差','視準線の偏心誤差'],'鉛直軸誤差は正反観測で消去できない。整準を丁寧にするしかない。令和8年 午後No.2でも器械誤差の記述が出た。'],
+['geo','水平角の対回観測で、対回ごとに目盛盤の位置を変える目的はどれか。','目盛盤の目盛誤差の影響を小さくするため',['鉛直軸誤差を消去するため','視準軸誤差を消去するため','大気の屈折の影響を消去するため','器械の沈下の影響を消去するため'],'目盛位置を変えて観測することで、目盛の刻みの誤差を分散させる。'],
+['geo','水準測量で、レベルの視準線誤差（視準線が水平でない誤差）を消去する方法はどれか。','前視と後視の視準距離を等しくする',['測点数を偶数にする','標尺を前後に傾けて最小値を読む','往路と復路で標尺を交換しない','観測を午前中だけに行う'],'前後の視準距離を等しくすると視準線誤差が相殺される。球差・気差の影響も小さくなる。'],
+['geo','水準測量で、標尺の零点目盛誤差を消去する方法はどれか。','出発点から到着点までの測点数（器械据付回数）を偶数にする',['前視と後視の視準距離を等しくする','標尺を鉛直に立てる','往路と復路の観測を同じ日に行う','視準線を地面から十分に離す'],'測点数を偶数にすれば、出発点と到着点に同じ標尺が立ち、零点誤差が消える。'],
+['geo','1級水準測量の往復観測値の較差の許容範囲（S：観測距離 km、片道）として、作業規程の準則で定められているものはどれか。','2.5mm√S',['1mm√S','5mm√S','10mm√S','20mm√S'],'1級2.5mm√S、2級5mm√S、3級10mm√S、4級20mm√S。級が1つ下がると概ね倍になる。'],
+['geo','標高 H、楕円体高 h、ジオイド高 N の関係として正しいものはどれか。','H = h − N',['H = h + N','H = N − h','h = H − N','N = H + h'],'楕円体高はジオイド高と標高の和（h = H + N）。GNSSで得るのは楕円体高。'],
+['geo','ネットワーク型RTK法の説明として、正しいものはどれか。','複数の電子基準点の観測データから補正情報や仮想的な基準点の観測データを作り、1台の受信機で観測する',['移動局2台だけで基準局を使わずに観測する','後処理の基線解析でのみ結果が得られる','観測点同士の視通が必要である','電子基準点を使わず、既知点に基準局を必ず設置する'],'VRSなど。電子基準点網を使うので自前の基準局が不要。'],
+['geo','光波測距儀（TS）の距離測定について、正しいものはどれか。','光の速度は大気の状態で変わるため、気温と気圧を測って気象補正を行う',['気象補正は距離に関係なく一定値である','湿度の影響が最も大きいので湿度だけを補正する','気象補正は鉛直角が大きいときにだけ必要である','光波の速度は大気中でも真空中と同じである'],'屈折率は主に気温と気圧で決まる。'],
+['geo','GNSS観測のマルチパスについて、正しいものはどれか。','アンテナ周辺の建物などで反射した電波を受信して生じるので、選点時に周辺の反射物を避ける',['電離層で屈折した電波によって生じる','受信機の時計誤差によって生じる','2周波観測で完全に除去できる','観測時間を短くするほど小さくなる'],'反射物（建物・金網・車両など）を避け、上空視界を確保した場所を選ぶ。'],
+['geo','準天頂衛星システム（みちびき）について、正しいものはどれか。','GPSと互換性のある信号を送信しており、GPSと組み合わせて測位に使える',['日本上空にだけ静止している1機の衛星である','GNSS測量には一切使えない','GLONASSと同じ周波数帯だけを使う','地上の電子基準点の代わりに補正情報だけを送る衛星である'],'みちびきはGPS互換の信号を出すので、GPSと一体的に扱える。'],
+['geo','測地成果2024について、正しいものはどれか。','令和7年（2025年）4月から基準点の成果が改定され、標高はGNSSとジオイド・モデルを使って決める考え方になった',['平面位置だけが改定され、標高は改定されていない','日本測地系2000に戻す改定である','電子基準点は使われなくなった','水準点の標高はすべて0.1m単位に丸められた'],'測地成果2011→2024への改算には、国土地理院の標高補正パラメータを使う（令和8年 午後No.5で出題）。詳細は国土地理院の資料で確認すること。'],
+['map','平面直角座標系について、正しいものはどれか。','全国を19の座標系に分け、各系の原点の縮尺係数を0.9999としている',['全国を60の座標系に分け、原点の縮尺係数を0.9996としている','全国を1つの座標系で表し、縮尺係数は1である','原点から離れるほど縮尺係数は小さくなる','X軸は東向きを正とする'],'X軸は北向き、Y軸は東向き。原点から東西に離れるほど縮尺係数は大きくなる。'],
+['map','札幌市が属する平面直角座標系はどれか。','第XII系',['第XI系','第XIII系','第X系','第I系'],'北海道は小樽・函館などの第XI系、札幌など中央部の第XII系、網走・釧路など東部の第XIII系に分かれる。'],
+['map','平面直角座標系で縮尺係数がちょうど1になるのは、原点からY方向（東西）におよそ何km離れた位置か。','約90km',['約10km','約45km','約130km','約200km'],'m = 0.9999(1 + y²/2R²m₀²)。y²/2R² = 0.0001 となる y ≒ 90km。適用範囲は約130kmまで。'],
+['map','UTM図法について、正しいものはどれか。','経度6°ごとの帯に分け、中央子午線の縮尺係数を0.9996とする',['経度3°ごとの帯に分け、縮尺係数を0.9999とする','日本全体を1つの帯で表す','正距円筒図法の一種である','原点の縦座標は北極で0とする'],'日本はおよそ51〜56帯。北半球では赤道で縦座標0、中央子午線の横座標を500kmとする（令和8年 午後No.4で出題）。'],
+['map','横メルカトル図法の性質として正しいものはどれか。','正角図法であり、地球上の角度が地図上でも正しく表される',['正積図法であり、面積が正しく表される','中央子午線から離れるほど縮尺は小さくなる','すべての経線が直線で表される','方位図法の一種である'],'中央子午線から離れるほど縮尺は大きくなる（令和8年 午後No.4で出題）。'],
+['map','UAVを用いた公共測量の写真測量で、標準とされるラップ率はどれか。','同一コース 80%以上、隣接コース 60%以上',['同一コース 60%、隣接コース 30%','同一コース 50%、隣接コース 20%','同一コース 90%以上、隣接コース 80%以上','同一コース 70%、隣接コース 10%'],'有人機の空中写真測量は60%・30%が標準。UAVは80%・60%以上。'],
+['map','鉛直空中写真に写った高い建物について、正しいものはどれか。','建物の上部は鉛直点（主点付近）から放射方向の外側にずれて写る',['建物の上部は鉛直点に向かって内側に倒れて写る','比高による像のずれは写真の中心ほど大きい','撮影高度が高いほど比高によるずれは大きい','ずれの量は建物の高さに関係しない'],'起伏変位 Δr = r·h/H。中心から遠く、建物が高く、撮影高度が低いほど大きい。'],
+['map','縮尺1/25,000地形図の主曲線と計曲線の間隔の組合せとして正しいものはどれか。','主曲線10m、計曲線50m',['主曲線5m、計曲線25m','主曲線20m、計曲線100m','主曲線10m、計曲線100m','主曲線2m、計曲線10m'],'1/50,000では主曲線20m・計曲線100m。'],
+['map','地図編集で、基図に編集資料として使用できるものはどれか。','基図より新しく、地図情報レベルが基図と同じかそれより小さい（精度が高い）資料',['基図より古く、地図情報レベルが基図より大きい資料','精度は問わず、最新であればどんな資料でもよい','地図情報レベルが基図より大きく、新しい資料','測量年が不明だが見た目がきれいな資料'],'令和8年 午後No.4で、測量年が古い資料と地図情報レベルが大きい資料を「使えない」と答えさせた。'],
+['map','GISで、点・線・面から一定距離の範囲を作成する機能はどれか。','バッファ',['ボロノイ分割','インターセクト','ジオリファレンス','属性結合'],'例：河川から100m以内の建物を抽出。'],
+['map','GISで、各避難所に最も近い範囲（勢力圏）に地域を分割する方法はどれか。','ボロノイ分割',['バッファ','ネットワーク解析','ジオリファレンス','ラスタ化'],'ボロノイ図は母点に最も近い領域に分割する。道路距離で考えるならネットワーク解析。'],
+['map','地理空間データの品質要素に含まれないものはどれか。','美観性',['完全性','論理一貫性','位置正確度','主題正確度'],'品質要素：完全性・論理一貫性・位置正確度・時間正確度・主題正確度。',4],
+['map','TIN（不整三角網）の説明として正しいものはどれか。','標高点を頂点とする三角形の網で地表面を表す',['一定間隔の格子点に標高を持たせる','等高線だけで地表面を表す','画像の画素ごとに色を持たせる','道路のつながりを表すネットワークである'],'格子状に持つのはグリッド（DEM）。'],
+['map','国土基本図の図郭で、地図情報レベル2500の1図葉の大きさはどれか。','東西2km × 南北1.5km',['東西4km × 南北3km','東西800m × 南北600m','東西1km × 南北1km','東西10km × 南北7.5km'],'レベル500：400m×300m、1000：800m×600m、2500：2km×1.5km、5000：4km×3km。'],
+['map','UAV写真測量の検証点の説明として正しいものはどれか。','三次元点群などの位置精度を検証するための点で、標定点とは別に配置する',['空中三角測量の調整計算に必ず使う点である','検証点は標定点と同じ点を使ってよい','検証点は撮影範囲の外にだけ置く','検証点は高さの精度だけを検証する点である'],'標定点は調整に使い、検証点は精度確認に使う。'],
+['pc','航空レーザ測深機（ALB）で水底の地形を計測するときに使うレーザとして正しいものはどれか。','水中を透過しやすい緑色のレーザ',['水面で反射しやすい近赤外のレーザだけ','紫外線のレーザ','赤色の可視光レーザだけ','マイクロ波'],'近赤外は水面で反射して水面の高さを、緑色は透過して水底を測る（令和8年 午後No.5で出題）。'],
+['pc','航空レーザ測量で、近赤外レーザを使って水部を計測した場合について正しいものはどれか。','水面でほとんど透過せず、水部はデータが欠けたり不規則になったりしやすい',['水底まで透過して水底の地形が取れる','水部は最も点密度が高くなる','水面の反射は地表面より強い','フィルタリングで水底の点が自動で作られる'],'水部は欠測しやすいので、水部ポリゴンを作って扱う。'],
+['pc','航空レーザ測量のフィルタリングの説明として正しいものはどれか。','オリジナルデータから建物や樹木などの地表面以外の点を除き、グラウンドデータを作る',['点群に色を付ける処理','点群の座標系を変換する処理','航空機の位置と姿勢を求める処理','グリッドデータを等高線に変える処理'],'地表面の点だけにする処理。'],
+['pc','航空レーザ測量のデータの作成順序として正しいものはどれか。','三次元計測データ → オリジナルデータ → グラウンドデータ → グリッドデータ',['オリジナルデータ → 三次元計測データ → グリッドデータ → グラウンドデータ','グラウンドデータ → オリジナルデータ → グリッドデータ → 三次元計測データ','三次元計測データ → グリッドデータ → オリジナルデータ → グラウンドデータ','グリッドデータ → グラウンドデータ → オリジナルデータ → 三次元計測データ'],'調整用基準点で点検・調整してオリジナルデータ、フィルタリングでグラウンドデータ、内挿でグリッドデータ。'],
+['pc','航空レーザ測量の調整用基準点について、正しいものはどれか。','三次元計測データの点検・調整に使うため、平坦で周囲に障害物の少ない場所に設置する',['急傾斜地の斜面上に設置する','樹木の下に設置する','計測範囲の外にだけ設置する','標高は不要で平面位置だけを測る'],'点群の標高を比較するので平坦な場所が適する。'],
+['pc','地上レーザスキャナの計測について、正しいものはどれか。','レーザの入射角が大きく（斜めに）なるほど、点間隔が広がり精度が下がりやすい',['入射角が大きいほど点密度は高くなる','距離が遠いほどスポット径は小さくなる','器械点を1か所にすれば隠れた部分も計測できる','反射率は計測に影響しない'],'対象に対して正対に近い位置から計測する。隠れ（オクルージョン）は器械点を増やして補う。'],
+['pc','地上レーザ測量で、建物の陰などで計測できない部分（オクルージョン）への対策として正しいものはどれか。','複数の器械点から計測して点群を統合する',['計測距離を最大にする','反射率の低い対象を選ぶ','点密度を下げる','夜間に計測する'],'複数位置から計測してレジストレーションで統合する。'],
+['pc','車載写真レーザ測量（MMS）について、正しいものはどれか。','GNSSが受信しにくいトンネル等では、IMUや走行距離計で位置姿勢を補完する',['GNSSだけで位置を求め、IMUは使わない','停止した状態でしか計測できない','道路から見えない部分も計測できる','調整用基準点は一切不要である'],'GNSS/IMU/オドメータを組み合わせる。'],
+['pc','SfM（Structure from Motion）の説明として正しいものはどれか。','多数の写真の特徴点を対応付け、カメラの位置姿勢と対象の三次元形状を同時に推定する',['1枚の写真から三次元形状を求める','レーザの往復時間から距離を測る','写真を使わず点群だけを処理する','GNSSの観測データだけで地形を作る'],'ラップ率を十分に取ることが精度の前提。'],
+['pc','UAVレーザ測量について、正しいものはどれか。','計測時のUAVの位置と姿勢を、GNSSとIMUで求める',['位置と姿勢は撮影後の写真から必ず求める','IMUは不要である','調整用基準点は設置してはならない','点群の標高はジオイド高そのものである'],'GNSS/IMUの精度が点群の精度を左右する。'],
+['app','路線測量の中心線測量で、中心点（中心杭）を設置する間隔の標準はどれか。','20m',['5m','10m','50m','100m'],'中心点は原則20mごとに設置し、番号を付ける（No.0, No.1 …）。'],
+['app','路線測量の横断測量で、測定する方向として正しいものはどれか。','中心杭を基準に、中心線の接線に直角な方向',['真北の方向','中心線と平行な方向','IPの方向','磁北の方向'],'曲線部では接線に直角＝曲線中心の方向。'],
+['app','河川測量の距離標の設置について、正しいものはどれか。','河口又は幹川への合流点に設けた起点から、河心に沿って200mごとを標準として設置する',['水源から河口に向かって1kmごとに設置する','左岸だけに50mごとに設置する','河川の中央に1つだけ設置する','行政界ごとに設置する'],'距離標は両岸に設置する。'],
+['app','用地測量の作業の順序として正しいものはどれか。','資料調査 → 復元測量 → 境界確認 → 境界測量 → 境界点間測量 → 面積計算 → 用地実測図データファイルの作成',['境界測量 → 境界確認 → 資料調査 → 面積計算 → 復元測量 → 境界点間測量 → 用地実測図データファイルの作成','面積計算 → 資料調査 → 境界確認 → 境界点間測量 → 境界測量 → 復元測量 → 用地実測図データファイルの作成','資料調査 → 境界測量 → 境界確認 → 復元測量 → 面積計算 → 境界点間測量 → 用地実測図データファイルの作成','復元測量 → 資料調査 → 面積計算 → 境界確認 → 境界測量 → 境界点間測量 → 用地実測図データファイルの作成'],'境界は確認してから測る。境界点間測量は点検のため（令和8年 午後No.5で対辺測定が出題）。'],
+['app','クロソイド曲線のパラメータ A、曲線半径 R、曲線長 L の関係として正しいものはどれか。','A² = R × L',['A = R × L','A² = R / L','A = R + L','A² = R² + L²'],'クロソイドは曲率が曲線長に比例して変わる緩和曲線。'],
+['app','音響測深機による水深測定について、正しいものはどれか。','水中の音速は水温や塩分などで変わるため、音速度の補正を行う',['音速は常に一定なので補正は不要','水深が深いほど音速の影響は小さい','音響測深は水面上から光で測る方法である','水底の材質は測定に影響しない'],'バーチェックなどで補正値を求める。'],
+['app','用地測量の境界確認について、正しいものはどれか。','現地で関係権利者の立会いを得て境界点を確認する',['資料だけで境界を決め、立会いは不要','測量作業機関の判断だけで境界を決める','境界確認は面積計算の後に行う','立会いは測量計画機関の職員だけで行う'],'確認した境界点に境界杭を設置する。'],
+['app','円曲線の始点を表す記号はどれか。','BC',['EC','IP','SP','KE'],'BC：曲線始点、EC：曲線終点、IP：交点、SP：曲線中点。']
+].map((r,i)=>({id:'q'+i,f:r[0],q:r[1],a:r[2],w:r[3],e:r[4],k:r[5]||5}));
+
+/* ===== 計算ドリル（数値は毎回ランダム） ===== */
+const R_ = (a,b,s=1)=>Math.round((a+Math.random()*(b-a))/s)*s;
+const pick = a=>a[Math.floor(Math.random()*a.length)];
+const fx = (v,d)=>Number(v).toFixed(d);
+const cm = v=>Number(v).toLocaleString('ja-JP');
+const rad = d=>d*Math.PI/180;
+const RHO = 206265;
+const dms = d=>{let s=Math.round(d*3600);const D=Math.floor(s/3600);s-=D*3600;const M=Math.floor(s/60);s-=M*60;return `${D}°${String(M).padStart(2,'0')}′${String(s).padStart(2,'0')}″`;};
+const G = {
+ scale:{f:'map',t:'空中写真の縮尺',g(){const f=pick([90,120,150]),H=R_(900,3600,50);const m=H/(f/1000);return{q:`画面距離 ${f}mm のカメラで、平たんな土地を対地高度 ${cm(H)}m から鉛直撮影した。写真縮尺はいくらか。`,a:`1/${cm(Math.round(m))}`,w:[`1/${cm(Math.round(m*1.25))}`,`1/${cm(Math.round(m*0.8))}`,`1/${cm(Math.round(m/2))}`,`1/${cm(Math.round(m*2))}`],s:`縮尺 = f / H = ${f/1000}m / ${H}m = 1/${cm(Math.round(m))}（mmをmに直す）`};}},
+ gsd:{f:'map',t:'UAVの撮影高度と地上画素寸法',g(){const f=pick([8.8,10.3,12.0,15.0]),p=pick([2.4,3.3,4.4]),g=pick([1.0,1.5,2.0,2.5,3.0]);const H=g/100*f/(p/1000);return{q:`画面距離 ${f}mm、素子寸法 ${p}μm のカメラで、地上画素寸法 ${g}cm で撮影したい。対地高度は何mか。`,a:`${fx(H,1)}m`,w:[`${fx(H*10,1)}m`,`${fx(H/10,1)}m`,`${fx(H*1.25,1)}m`,`${fx(H*0.8,1)}m`],s:`H = 地上画素寸法 × f / 素子寸法<br>= ${g/100}m × ${f}mm / ${p/1000}mm = ${fx(H,1)}m`};}},
+ base:{f:'map',t:'UAVの撮影基線長',g(){const N=pick([3648,4000,5460]),g=pick([1,1.5,2,2.5]),p=pick([80,85,90]);const B=N*g/100*(1-p/100);return{q:`進行方向の画素数 ${cm(N)}、地上画素寸法 ${g}cm、同一コースのオーバーラップ率 ${p}% で撮影する。撮影基線長は何mか。`,a:`${fx(B,1)}m`,w:[`${fx(N*g/100*p/100,1)}m`,`${fx(B*2,1)}m`,`${fx(B/2,1)}m`,`${fx(N*g/100,1)}m`],s:`1枚の地上範囲 = ${cm(N)} × ${g/100}m = ${fx(N*g/100,1)}m<br>基線長 = ${fx(N*g/100,1)}m × (1 − ${p/100}) = ${fx(B,1)}m`};}},
+ para:{f:'map',t:'視差差から比高',g(){const H=R_(1500,3000,100),b=R_(70,95,1),dp=R_(5,30,1)/10;const h=H*dp/(b+dp);return{q:`対地高度 ${cm(H)}m の鉛直写真で、写真上の主点基線長は ${b}mm、建物の上端と下端の視差差は ${dp}mm だった。建物の高さは何mか。`,a:`${fx(h,1)}m`,w:[`${fx(H*dp/b,1)}m`,`${fx(H*dp/(b-dp),1)}m`,`${fx(h*10,1)}m`,`${fx(H*b/1000/dp,1)}m`],s:`h = H × Δp / (b + Δp)<br>= ${H} × ${dp} / (${b} + ${dp}) = ${fx(h,1)}m<br>（Δp が b に比べて小さいときは H·Δp/b で近似できるが、選択肢が近いときは正式な式で）`};}},
+ relief:{f:'map',t:'起伏変位',g(){const H=R_(1000,3000,100),h=R_(20,90,1),r=R_(40,110,1);const d=r*h/H;return{q:`対地高度 ${cm(H)}m で鉛直撮影した写真で、高さ ${h}m の鉄塔の上端が鉛直点から ${r}mm の位置に写った。起伏変位量は何mmか。`,a:`${fx(d,2)}mm`,w:[`${fx(r*h/(H-h),2)}mm`,`${fx(d*2,2)}mm`,`${fx(r*H/h/100,2)}mm`,`${fx(d/2,2)}mm`],s:`Δr = r × h / H = ${r} × ${h} / ${H} = ${fx(d,2)}mm`};}},
+ coord:{f:'geo',t:'座標計算（方向角と距離から）',g(){const x=R_(-5000,5000,0.001),y=R_(-5000,5000,0.001),a=R_(5,355,1/60),S=R_(100,900,0.001);const bx=x+S*Math.cos(rad(a)),by=y+S*Math.sin(rad(a));const f=(X,Y)=>`X=${fx(X,3)}m, Y=${fx(Y,3)}m`;return{q:`点A（X=${fx(x,3)}m, Y=${fx(y,3)}m）から方向角 ${dms(a)}、平面距離 ${fx(S,3)}m の点Bの座標はどれか。`,a:f(bx,by),w:[f(x+S*Math.sin(rad(a)),y+S*Math.cos(rad(a))),f(x-S*Math.cos(rad(a)),y-S*Math.sin(rad(a))),f(bx,y-S*Math.sin(rad(a))),f(x-S*Math.cos(rad(a)),by)],s:`XB = XA + S·cosα = ${fx(x,3)} + ${fx(S,3)}×cos(${dms(a)}) = ${fx(bx,3)}<br>YB = YA + S·sinα = ${fx(y,3)} + ${fx(S,3)}×sin(${dms(a)}) = ${fx(by,3)}<br>平面直角座標は X が北、Y が東。cos が X。`};}},
+ inv:{f:'geo',t:'2点間の距離（逆計算）',g(){const x1=R_(-3000,3000,0.001),y1=R_(-3000,3000,0.001),dx=R_(-800,800,0.001),dy=R_(-800,800,0.001);const S=Math.hypot(dx,dy);return{q:`点A（X=${fx(x1,3)}m, Y=${fx(y1,3)}m）、点B（X=${fx(x1+dx,3)}m, Y=${fx(y1+dy,3)}m）の平面距離は何mか。`,a:`${fx(S,3)}m`,w:[`${fx(Math.abs(dx)+Math.abs(dy),3)}m`,`${fx(S*1.01,3)}m`,`${fx(S*0.99,3)}m`,`${fx(Math.sqrt(Math.abs(dx*dx-dy*dy)),3)}m`],s:`ΔX = ${fx(dx,3)}、ΔY = ${fx(dy,3)}<br>S = √(ΔX² + ΔY²) = ${fx(S,3)}m`};}},
+ geoid:{f:'geo',t:'楕円体高とジオイド高から標高',g(){const H=R_(10,300,0.001),N=R_(25,42,0.001);const h=H+N;return{q:`GNSS測量で点Pの楕円体高は ${fx(h,3)}m、点Pのジオイド高は ${fx(N,3)}m だった。点Pの標高は何mか。`,a:`${fx(H,3)}m`,w:[`${fx(h+N,3)}m`,`${fx(N-h,3)}m`,`${fx(h,3)}m`,`${fx(H+0.1,3)}m`],s:`H = h − N = ${fx(h,3)} − ${fx(N,3)} = ${fx(H,3)}m`};}},
+ wmean:{f:'geo',t:'水準測量の重み付き平均',g(){const base=R_(10,80,0.001),S=[1,1.5,2,2.5,3,4,5,6].sort(()=>Math.random()-.5).slice(0,3),o=[-12,-9,-6,-3,3,6,9,12].sort(()=>Math.random()-.5).slice(0,3),v=o.map(x=>base+x/1000);const w=S.map(s=>1/s);const m=v.reduce((a,x,i)=>a+x*w[i],0)/w.reduce((a,b)=>a+b,0);const simple=v.reduce((a,b)=>a+b,0)/3;const wl=v.reduce((a,x,i)=>a+x*S[i],0)/S.reduce((a,b)=>a+b,0);const w2=S.map(s=>1/s/s);const m2=v.reduce((a,x,i)=>a+x*w2[i],0)/w2.reduce((a,b)=>a+b,0);return{q:`3つの水準点から点Pの標高を求めた。路線1：${fx(v[0],3)}m（${S[0]}km）、路線2：${fx(v[1],3)}m（${S[1]}km）、路線3：${fx(v[2],3)}m（${S[2]}km）。点Pの標高の最確値は何mか。`,a:`${fx(m,3)}m`,w:[`${fx(simple,3)}m`,`${fx(wl,3)}m`,`${fx(m2,3)}m`,`${fx(m+0.002,3)}m`],s:`重み p = 1/S（路線長に反比例）<br>p = ${S.map(s=>fx(1/s,3)).join(' : ')}<br>最確値 = Σ(p·H) / Σp = ${fx(m,4)} ≒ ${fx(m,3)}m<br>コツ：3つに共通する上の桁を引き、端数だけで計算すると速い。`};}},
+ ecc:{f:'geo',t:'偏心補正量',g(){const e=R_(1,5,0.01),phi=R_(20,160,1),S=R_(500,2500,1);const x=RHO*e*Math.sin(rad(phi))/S;const f=v=>`${fx(v,1)}″`;return{q:`偏心距離 e = ${fx(e,2)}m、偏心角 φ = ${phi}°、測点間距離 S = ${cm(S)}m のとき、偏心補正量 x はいくらか。ρ″ = 206,265″ とする。`,a:f(x),w:[f(RHO*e*Math.abs(Math.cos(rad(phi)))/S),f(x*2),f(x/2),f(RHO*e/S)],s:`x = ρ″ × e × sinφ / S<br>= 206265 × ${fx(e,2)} × sin${phi}° / ${S} = ${fx(x,1)}″`};}},
+ sigma:{f:'law',t:'誤差の伝播',g(){const a=R_(2,9,1),b=R_(2,9,1);const s=Math.hypot(a,b);return{q:`高低差 ΔH1（標準偏差 ${a}mm）と ΔH2（標準偏差 ${b}mm）を足して ΔH を求める。ΔH の標準偏差は何mmか。互いに独立とする。`,a:`${fx(s,1)}mm`,w:[`${fx(a+b,1)}mm`,`${fx(Math.abs(a-b),1)}mm`,`${fx((a+b)/2,1)}mm`,`${fx(a*b/(a+b),1)}mm`],s:`σ = √(σ1² + σ2²) = √(${a*a} + ${b*b}) = ${fx(s,1)}mm（和でも差でも同じ）`};}},
+ slope:{f:'geo',t:'斜距離から水平距離',g(){const L=R_(200,900,0.001),a=R_(1,12,1/60);const D=L*Math.cos(rad(a));return{q:`斜距離 ${fx(L,3)}m、高低角 ${dms(a)} のとき、水平距離は何mか。`,a:`${fx(D,3)}m`,w:[`${fx(L*Math.sin(rad(a)),3)}m`,`${fx(L/Math.cos(rad(a)),3)}m`,`${fx(L,3)}m`,`${fx(D-0.05,3)}m`],s:`D = L × cosα = ${fx(L,3)} × cos(${dms(a)}) = ${fx(D,3)}m`};}},
+ ellip:{f:'geo',t:'楕円体面上の距離への補正',g(){const D=R_(500,3000,0.001),H=R_(200,1500,10),R=6370000;const D0=D*R/(R+H);return{q:`平均楕円体高 ${cm(H)}m の地域で測った水平距離が ${fx(D,3)}m だった。楕円体面上の距離は何mか。地球の半径を 6,370km とする。`,a:`${fx(D0,3)}m`,w:[`${fx(D*(R+H)/R,3)}m`,`${fx(D-H/1000,3)}m`,`${fx(D*R/(R-H),3)}m`,`${fx(D,3)}m`],s:`D₀ = D × R / (R + H) = ${fx(D,3)} × 6370000 / ${R+H} = ${fx(D0,3)}m<br>高い所で測った距離は、楕円体面に下ろすと短くなる。`};}},
+ lv:{f:'geo',t:'水準測量の往復差の許容範囲',g(){const g=pick([[1,2.5],[2,5],[3,10],[4,20]]),S=R_(1,9,0.1);const v=g[1]*Math.sqrt(S);return{q:`${g[0]}級水準測量で片道 ${fx(S,1)}km の路線を往復観測した。往復差の許容範囲は何mm以内か。`,a:`${fx(v,1)}mm`,w:[`${fx(g[1]*S,1)}mm`,`${fx(v*2,1)}mm`,`${fx(v/2,1)}mm`,`${fx(g[1]*Math.sqrt(S*2),1)}mm`],s:`${g[0]}級の往復差の許容範囲は ${g[1]}mm√S<br>${g[1]} × √${fx(S,1)} = ${fx(v,1)}mm`};}},
+ mfac:{f:'map',t:'平面直角座標系の縮尺係数',g(){const y=R_(20,130,1),R=6370,m0=0.9999;const m=m0*(1+y*y/(2*R*R*m0*m0));return{q:`平面直角座標系で原点からY方向に ${y}km 離れた点の縮尺係数はいくらか。m = m₀(1 + y²/2R²m₀²)、m₀ = 0.9999、R = 6,370km とする。`,a:fx(m,6),w:[fx(1+y*y/(2*R*R),6),fx(m0*(1+y*y/(R*R)),6),fx(m0*(1-y*y/(2*R*R)),6),fx(m0*(1+y/(2*R)),6)],s:`y²/(2R²m₀²) = ${y}² / (2 × 6370² × 0.9999²) = ${(y*y/(2*R*R*m0*m0)).toExponential(3)}<br>m = 0.9999 × (1 + それ) = ${fx(m,6)}`};}},
+ curve:{f:'app',t:'円曲線（接線長・曲線長・外線長）',g(){const R=R_(100,600,10),I=R_(20,100,1),k=pick(['TL','CL','SL']);const TL=R*Math.tan(rad(I/2)),CL=R*rad(I),SL=R*(1/Math.cos(rad(I/2))-1);const v={TL,CL,SL}[k],nm={TL:'接線長 TL',CL:'曲線長 CL',SL:'外線長 SL'}[k];const w=[TL,CL,SL,R*Math.tan(rad(I)),R*(1-Math.cos(rad(I/2)))].filter(x=>Math.abs(x-v)>0.01).map(x=>`${fx(x,3)}m`);return{q:`曲線半径 R = ${R}m、交角 I = ${I}° の円曲線の${nm}は何mか。`,a:`${fx(v,3)}m`,w:w,s:`TL = R·tan(I/2) = ${fx(TL,3)}m<br>CL = R·I(rad) = ${R} × ${I}π/180 = ${fx(CL,3)}m<br>SL = R(sec(I/2) − 1) = ${fx(SL,3)}m`};}},
+ defl:{f:'app',t:'偏角法の偏角',g(){const R=R_(100,500,10),l=pick([10,12.5,15,20]);const d=l/(2*R)*180/Math.PI;return{q:`曲線半径 ${R}m の円曲線で、弦長 ${l}m（弧長と等しいとみなす）に対する偏角はいくらか。`,a:dms(d),w:[dms(d*2),dms(d/2),dms(l/R),dms(d*1.1)],s:`δ = l / 2R (rad) = ${l} / ${2*R} rad<br>= ${fx(d,5)}° = ${dms(d)}`};}},
+ area:{f:'app',t:'座標法による面積',g(){const P=[[R_(0,40,0.01),R_(0,40,0.01)],[R_(60,110,0.01),R_(0,40,0.01)],[R_(60,110,0.01),R_(70,120,0.01)],[R_(0,40,0.01),R_(70,120,0.01)]];let s=0;for(let i=0;i<4;i++){const a=P[i],b=P[(i+1)%4],c=P[(i+3)%4];s+=a[0]*(b[1]-c[1]);}const A=Math.abs(s)/2;return{q:`4点 ${P.map((p,i)=>`P${i+1}(X=${fx(p[0],2)}, Y=${fx(p[1],2)})`).join('、')} を順に結んだ土地の面積は何m²か。`,a:`${fx(A,2)}m²`,w:[`${fx(A*2,2)}m²`,`${fx(A*0.95,2)}m²`,`${fx(A*1.05,2)}m²`,`${fx(A/2,2)}m²`],s:`2A = |Σ Xi (Yi+1 − Yi−1)| = ${fx(Math.abs(s),3)}<br>A = ${fx(A,2)}m²（最後に2で割るのを忘れない）`};}},
+ swath:{f:'pc',t:'航空レーザのスキャン幅',g(){const H=R_(500,2500,50),t=pick([30,40,50,60]);const W=2*H*Math.tan(rad(t/2));return{q:`対地高度 ${cm(H)}m、スキャン角（全角）${t}° で航空レーザ計測をする。地表のスキャン幅は何mか。`,a:`${fx(W,0)}m`,w:[`${fx(2*H*Math.tan(rad(t)),0)}m`,`${fx(H*Math.tan(rad(t/2)),0)}m`,`${fx(2*H*Math.sin(rad(t/2)),0)}m`,`${fx(W*1.2,0)}m`],s:`W = 2H·tan(θ/2) = 2 × ${H} × tan${t/2}° = ${fx(W,0)}m`};}},
+ dens:{f:'pc',t:'航空レーザの点密度',g(){const k=pick([100,150,200,300]),v=pick([180,200,220,250]),W=R_(400,1200,50);const d=k*1000/(v/3.6*W);return{q:`パルス発射回数 ${k}kHz、対地速度 ${v}km/h、スキャン幅 ${W}m で計測した。すべてのパルスが地表で1点ずつ得られるとき、平均点密度は1m²あたり何点か。`,a:`${fx(d,2)}点/m²`,w:[`${fx(k*1000/(v*W),2)}点/m²`,`${fx(d*3.6,2)}点/m²`,`${fx(d/2,2)}点/m²`,`${fx(d*2,2)}点/m²`],s:`1秒あたりの点数 ÷ 1秒あたりの計測面積<br>= ${k*1000} / (${fx(v/3.6,2)}m/s × ${W}m) = ${fx(d,2)}点/m²（km/h → m/s は ÷3.6）`};}}
+};
+const GKEYS = Object.keys(G);
+
+/* ===== 記述カード（午後対策） ===== */
+const CARDS = [
+['必須','公共測量の手続きを、計画から成果の提出まで順に挙げよ。','1 作業規程を定め、国土交通大臣の承認を得る（測量計画機関）\n2 実施計画書を提出し、国土地理院の長の技術的助言を求める\n3 測量を実施（測量作業機関は公共測量である旨を表示）\n4 測量成果の写しを遅滞なく国土地理院の長に送付\n5 国土地理院の長が審査し結果を通知'],
+['必須','作業の工程が遅れたときの対応を2つ書け。','・作業員を増員し、複数の班で同時に作業して工程を取り戻す\n・工程計画を変更し、変更した計画を測量計画機関に提出して承認を得る\n（令和8年 午後No.1で出題）'],
+['必須','夏季の屋外作業での熱中症対策を挙げよ。','・暑さ指数（WBGT）を確認し、作業時間・休憩を調整\n・こまめな水分・塩分補給\n・複数人で作業し、互いの体調の異常を早く見つける\n・異常時の報告・連絡体制を整え、作業員に周知\n（令和8年 午後No.1で出題）'],
+['必須','測量成果の電子データの情報セキュリティで注意すべき点と、流出事故時の対応を書け。','・ウイルス対策などが済んでいないパソコンや私物端末で扱わない\n・持ち出しは管理者の許可を得て、暗号化・パスワード保護をする\n・流出が起きたら、速やかに発注者（測量計画機関）へ報告する\n（令和8年 午後No.1で出題）'],
+['必須','基本測量の測量成果の使用承認が得られないのはどんな場合か。','・申請手続きが法令に違反している場合\n・その使用が、測量の正確さを確保するうえで適切でない場合\n（令和8年 午後No.1で出題）'],
+['必須','作業規程に必ず定める事項として、測量法が例示しているものは何か。','観測機械の種類、観測法、計算法（その他、国土交通省令で定める事項）\n新しい技術を使うときも、この観点で精度が確保できるかを示す'],
+['必須','準則に定めのない新しい機器・方法を公共測量で使うときの考え方を書け。','・使う機器や方法で必要な精度が確保できることを確かめる\n・国土地理院が公表したマニュアル等があれば、それに基づいて実施でき、独自の作業規程をいちから作らなくてよい\n（令和8年 午後No.1で新技術の扱いが出題。詳細は作業規程の準則の特例規定を確認）'],
+['測地','トータルステーションの器械誤差で、正反観測で消去できるものとできないものを挙げよ。','消去できる：視準軸誤差、水平軸誤差、目盛盤の偏心誤差\n消去できない：鉛直軸誤差（整準を丁寧に行う）\n目盛誤差：対回ごとに目盛位置を変えて軽減'],
+['測地','GNSSの基線解析結果の点検方法を2つ書け。','・最少辺数の路線で、基線ベクトルの環閉合差を計算して点検する\n・重複して観測した基線ベクトルの較差を比較する\n（令和8年 午後No.2で出題）'],
+['測地','GNSS測量の主な誤差要因と対策を挙げよ。','・電離層遅延：2周波観測で軽減\n・対流圏遅延：モデルで補正（2周波では消えない）\n・マルチパス：反射物を避けて選点、アンテナ高・周辺環境に注意\n・衛星配置：DOPの小さい時間帯に観測\n・サイクルスリップ：上空視界を確保'],
+['測地','水準測量の主な誤差と消去法を挙げよ。','・視準線誤差：前後視の距離を等しく\n・球差・気差：前後視の距離を等しく\n・標尺の零点誤差：測点数を偶数に\n・標尺の傾き：標尺を鉛直に（気泡管）\n・器械・標尺の沈下：堅固な場所に据え、往復観測で影響を小さく\n・かげろう：視準線を地面から離す、日差しの強い時間を避ける'],
+['測地','基準点測量の選点で、路線計画の不備として指摘されやすい点を挙げよ。','・既知点への方向角の取付がない\n・夾角（路線のなす角）が60°未満の箇所がある\n・新点が既知点を結ぶ範囲から外れている\n（令和8年 午後No.2で出題）'],
+['測図','横メルカトル図法の性質を書け。','・正角図法（地球上の角度が地図上でも正しい）\n・中央子午線から離れるほど縮尺が大きくなる\n・平面直角座標系は原点の縮尺係数0.9999、19系\n・UTMは6°帯、中央子午線0.9996、北半球は赤道で縦座標0・横座標500km'],
+['測図','GISの基本機能を5つ挙げ、それぞれ何をするか書け。','・バッファ：一定距離の範囲を作る\n・インターセクト：重なる部分を取り出す\n・ネットワーク解析：道路網で最短経路・到達圏を求める\n・ボロノイ分割：最も近い施設の範囲に分ける\n・ジオリファレンス：画像に座標を与える\n・属性結合：共通のキーで属性表をつなぐ\n（令和8年 午後No.4で出題）'],
+['測図','数値地形図データの検査で、全数検査と抜取検査を使い分ける例を書け。','・全数検査：地物の位置関係の一貫性（論理一貫性）など、プログラムで全データを調べられるもの\n・抜取検査：位置正確度など、点検測量の成果と比べるもの\n（令和8年 午後No.4で出題）'],
+['測図','地図編集で編集資料に使えない資料の条件を書け。','・測量年が基図より古い資料\n・地図情報レベルが基図より大きい（精度が粗い）資料\n（令和8年 午後No.4で出題）'],
+['点群','航空レーザ測深（ALB）で2種類のレーザを使う理由を書け。','・近赤外レーザ：水面で反射するので水面の位置を測る\n・緑色レーザ：水中を透過するので水底を測る\n・水面での屈折を補正して水底の位置を求める\n（令和8年 午後No.5で出題）'],
+['点群','地上レーザ計測で、入射角と精度の関係を説明せよ。','入射角が大きく（斜めに）なるほど、スポットが楕円に伸び、点間隔が広がって精度が落ちる。対象に正対に近い位置から計測し、隠れは器械点を増やして補う。'],
+['点群','航空レーザ測量の作業の流れと各データの名前を書け。','計測 → 三次元計測データ → 調整用基準点で点検・調整 → オリジナルデータ → フィルタリング → グラウンドデータ → 内挿 → グリッドデータ → 等高線・数値地形図'],
+['点群','航空レーザ測量の作業計画で決める主な要素を書け。','・要求される精度と点密度（要求仕様書から）\n・対地高度、速度、スキャン角、発射回数\n・コース間の重複、調整用基準点の配置\n・点検測量の計画\n（令和8年 午後No.3で語句記入）'],
+['点群','高層ビル街で航空レーザの隠れを減らす工夫を書け。','・コース間の重複を大きくし、複数方向から計測する\n・スキャン角を狭くして建物の倒れ込みで隠れる範囲を減らす\n（令和8年 午後No.3で出題）'],
+['点群','UAV写真測量の標定点と検証点の役割の違いを書け。','・標定点：空中三角測量（SfM）の調整に使う。範囲の外周と内部に配置\n・検証点：精度の確認だけに使い、調整には使わない'],
+['応用','路線測量の作業の流れを書け。','作業計画 → 線形決定 → IP設置 → 中心線測量 → 仮BM設置測量 → 縦断測量 → 横断測量 → 詳細測量 → 用地幅杭設置測量'],
+['応用','中心線測量で設置する杭と、その意味を書け。','・中心杭：原則20mごと（No.0, No.1 …）\n・役杭：BC、EC、SPなど主要な点\n・引照点杭：中心杭がなくなっても復元できるように設置\n（令和8年 午後No.5で図示）'],
+['応用','用地測量の流れと、境界点間測量の目的を書け。','資料調査 → 復元測量 → 境界確認（立会い） → 境界測量 → 境界点間測量 → 面積計算 → 用地実測図データファイル作成\n境界点間測量は、隣接する境界点間の距離を実測し、計算値との較差で境界測量の精度を点検するため（TSの対辺測定機能を使える）'],
+['応用','河川測量の主な作業と、距離標の設置間隔を書け。','距離標設置測量、水準基標測量、定期縦断測量、定期横断測量、深浅測量など。距離標は河口・合流点を起点に河心に沿って200mごと（両岸）。'],
+['応用','測地成果2011の標高を測地成果2024に改める方法を書け。','国土地理院が提供する標高補正パラメータ（水準点用）を使って、改算する。\n（令和8年 午後No.5で出題。最新の手順は国土地理院の資料で確認）']
+].map((r,i)=>({id:'k'+i,g:r[0],f:r[1],b:r[2]}));
+
+/* ===== 公式過去問（国土地理院） ===== */
+const PAST = [
+ {y:'R8',label:'令和8年（2026）',am:['000278970'],aa:'000278971',pm:['000278972','000278973'],pa:'000279272'},
+ {y:'R7',label:'令和7年（2025）',am:['000270172','000270173'],aa:'000270179',pm:['000270174','000270176'],pa:'000271324'},
+ {y:'R6',label:'令和6年（2024）',am:['000257603'],aa:'000259611',pm:['000257604'],pa:'000259612'},
+ {y:'R5',label:'令和5年（2023）',am:['000249816'],aa:'000250861',pm:['000249817'],pa:'000250864'},
+ {y:'R4',label:'令和4年（2022）',am:['000240135'],aa:'000241385',pm:['000240136'],pa:'000241386'}
+];
+
+/* ===== 状態 ===== */
+const KEY = 'sokuryoshi_v1';
+const INT = [0,1,2,4,8,16,32];
+const blank = ()=>({v:1,q:{},g:{},k:{},days:{},past:{},flags:{},set:{newPerDay:10,calcPerDay:5,cardPerDay:2},upd:0});
+let S = blank();
+try{const t=localStorage.getItem(KEY);if(t)S=Object.assign(blank(),JSON.parse(t));}catch(e){}
+const ymd = d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today = ()=>ymd(new Date());
+const addDays = (n)=>{const d=new Date();d.setDate(d.getDate()+n);return ymd(d);};
+const dayDiff = (a,b)=>Math.round((new Date(a.getFullYear(),a.getMonth(),a.getDate())-new Date(b.getFullYear(),b.getMonth(),b.getDate()))/864e5);
+let dbRef=null, writing=false, again=false, timer=null;
+function save(){S.upd=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}clearTimeout(timer);timer=setTimeout(push,1500);}
+async function push(){if(!dbRef)return;if(writing){again=true;return;}writing=true;try{await dbRef.set({json:JSON.stringify(S),upd:S.upd});}catch(e){}writing=false;if(again){again=false;push();}}
+
+/* ===== 集計 ===== */
+function fieldAcc(f){let n=0,c=0;for(const q of Q){if(q.f!==f)continue;const r=S.q[q.id];if(r&&r.n){n+=r.n;c+=r.c;}}for(const k of GKEYS){if(G[k].f!==f)continue;const r=S.g[k];if(r&&r.n){n+=r.n;c+=r.c;}}return{n,c,p:n?c/n:null};}
+function estimate(){const a=FKEYS.map(fieldAcc);const tot=a.reduce((s,x)=>s+x.n,0);if(tot<20)return null;const ps=a.map(x=>x.p==null?0.4:x.p);return Math.round(ps.reduce((s,x)=>s+x,0)/ps.length*28)*25;}
+function streak(){let n=0;const d=new Date();if(!S.days[ymd(d)])d.setDate(d.getDate()-1);while(S.days[ymd(d)]){n++;d.setDate(d.getDate()-1);}return n;}
+function phase(){const t=today();if(t<'2027-03-01')return{n:1,name:'基礎固め期',to:'2月末'};if(t<'2027-04-16')return{n:2,name:'過去問期',to:'4月15日'};if(t<='2027-05-16')return{n:3,name:'記述・仕上げ期',to:'試験前日'};return{n:4,name:'試験後',to:''};}
+function weakFields(){return FKEYS.slice().sort((a,b)=>{const pa=fieldAcc(a).p,pb=fieldAcc(b).p;return (pa==null?0.5:pa)-(pb==null?0.5:pb);});}
+
+/* ===== 今日のメニュー ===== */
+function buildMenu(){const t=today();const due=Q.filter(q=>S.q[q.id]&&S.q[q.id].d<=t).map(q=>({t:'q',id:q.id}));
+ const order=weakFields();const fresh=Q.filter(q=>!S.q[q.id]).sort((a,b)=>order.indexOf(a.f)-order.indexOf(b.f)||Math.random()-.5);
+ const nNew=S.set.newPerDay;const pickNew=[];const per={};for(const q of fresh){if(pickNew.length>=nNew)break;per[q.f]=(per[q.f]||0)+1;if(per[q.f]>Math.ceil(nNew/2))continue;pickNew.push({t:'q',id:q.id});}
+ const gs=GKEYS.slice().sort((a,b)=>{const ra=S.g[a],rb=S.g[b];const pa=ra&&ra.n?ra.c/ra.n:-1,pb=rb&&rb.n?rb.c/rb.n:-1;return pa-pb||Math.random()-.5;}).slice(0,S.set.calcPerDay).map(k=>({t:'g',k}));
+ const items=[];const a=[...due,...pickNew];let gi=0;a.forEach((x,i)=>{items.push(x);if((i+1)%3===0&&gi<gs.length)items.push(gs[gi++]);});while(gi<gs.length)items.push(gs[gi++]);return items;}
+function menuCounts(){const t=today();const due=Q.filter(q=>S.q[q.id]&&S.q[q.id].d<=t).length;const fresh=Math.min(S.set.newPerDay,Q.filter(q=>!S.q[q.id]).length);const kd=CARDS.filter(c=>S.k[c.id]&&S.k[c.id].d<=t).length;return{due,fresh,calc:S.set.calcPerDay,kd};}
+
+/* ===== 画面 ===== */
+const V = document.getElementById('view');
+const TABS = [['home','ホーム','<path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/>'],['drill','択一','<path d="M4 5h16M4 12h16M4 19h10"/><circle cx="19" cy="19" r="2"/>'],['calc','計算','<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/>'],['essay','記述','<path d="M4 20h4l11-11-4-4L4 16z"/>'],['past','過去問','<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h6M9 16h6"/>']];
+document.getElementById('tabs').innerHTML = TABS.map(t=>`<a href="#${t[0]}" data-t="${t[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${t[2]}</svg>${t[1]}</a>`).join('');
+let sess=null;
+
+function header(){const now=new Date();const d=dayDiff(EXAM,now);document.getElementById('days').innerHTML=d>=0?`${d}<small>日</small>`:'終了';
+ const ph=phase();document.getElementById('phase').textContent=ph.n<4?`いまは ${ph.name}（${ph.to}まで）`:'試験は終わりました';
+ const st=streak();document.getElementById('streak').textContent=st?`${st}日連続で学習中`:'今日から始めよう';
+ const dl=dayDiff(DEADLINE,now);const b=document.getElementById('deadline');b.hidden=dl<0;document.getElementById('dl').textContent=dl;
+ drawStaff();}
+function drawStaff(){const el=document.getElementById('staff');const est=estimate();const h=200,top=8,bot=192;const yv=v=>bot-(v/700)*(bot-top);const y450=yv(450);let seg='';for(let i=0;i<14;i++){const y=top+i*(bot-top)/14;seg+=`<rect x="30" y="${y}" width="32" height="${(bot-top)/28}" fill="${i%2?'#ffffff':'#c8261c'}"/>`;}
+ const mk=est==null?'':`<g><line x1="18" x2="74" y1="${yv(est)}" y2="${yv(est)}" stroke="#f2c230" stroke-width="4"/><text x="84" y="${yv(est)+5}" fill="#f3f6f1" font-size="15" font-family="Barlow Condensed" font-weight="700" text-anchor="end">${est}</text></g>`;
+ el.innerHTML=`<svg viewBox="0 0 92 ${h}" preserveAspectRatio="xMidYMid meet" role="img"><title>午前の推定得点</title><rect x="30" y="${top}" width="32" height="${bot-top}" fill="#ffffff"/>${seg}<line x1="22" x2="70" y1="${y450}" y2="${y450}" stroke="#f3f6f1" stroke-width="2" stroke-dasharray="4 3"/><text x="2" y="${y450-4}" fill="#f3f6f1" font-size="11">合格450</text>${mk}<text x="46" y="${h-1}" fill="#f3f6f1" font-size="10" text-anchor="middle">${est==null?'20問解くと表示':'午前推定'}</text></svg>`;}
+
+function route(){const h=(location.hash||'#home').slice(1);const t=TABS.some(x=>x[0]===h)?h:'home';document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t===t));header();({home,drill,calc,essay,past})[t]();window.scrollTo(0,0);}
+addEventListener('hashchange',route);
+
+function home(){const ph=phase();const c=menuCounts();const est=estimate();
+ const bars=FKEYS.map(f=>{const a=fieldAcc(f);const p=a.p==null?0:a.p;return`<div class="bar"><span>${FIELDS[f]}</span><div class="track"><div class="fl${a.p!=null&&a.p<0.643?' low':''}" style="width:${Math.round(p*100)}%"></div><i></i></div><b class="num">${a.p==null?'—':Math.round(p*100)+'%'}</b></div>`;}).join('');
+ const steps=[[1,'12月〜2月末　基礎固め','分野別の択一と計算ドリルを毎日。午前の18問正解（450点）を超える力をつける。'],[2,'3月〜4月15日　過去問','国土地理院の過去問（令和4〜8年）の午前を1年分ずつ時間を計って解き、得点を記録。間違えた分野をこのアプリで反復。'],[3,'4月16日〜試験前日　記述と仕上げ','午後は必須No.1と選択2題。記述カードと過去問の午後で、書く練習をする。']];
+ V.innerHTML=`<h2>今日のメニュー</h2>
+ <div class="menu"><div><span>復習</span><b class="num">${c.due}</b><span>問</span></div><div><span>新しい問題</span><b class="num">${c.fresh}</b><span>問</span></div><div><span>計算</span><b class="num">${c.calc}</b><span>問</span></div></div>
+ <button class="big" id="go">今日のメニューを始める</button>
+ ${c.kd||ph.n>=2?`<p class="muted">記述カード：復習 ${c.kd}枚。<a href="#essay">記述タブ</a>で回せます。</p>`:''}
+ <h2>分野別の正答率</h2>
+ <p class="muted">黄色の線が午前の合格ライン（28問中18問 ＝ 64%）。赤いバーの分野が優先して出題されます。</p>
+ <div class="bars">${bars}</div>
+ <p>${est==null?'20問解くと、午前の推定得点が出ます。':`午前の推定得点は <b class="num" style="font-size:22px">${est}</b> 点（合格は450点以上）。`}</p>
+ <h2>試験日までの計画</h2>
+ <div class="steps">${steps.map(s=>`<div class="step${s[0]===ph.n?' now':''}"><b class="num" style="font-size:22px">${s[0]}</b><div><b>${s[1]}</b>${s[2]}</div></div>`).join('')}</div>
+ <h2>合格基準（令和8年の実施結果より）</h2>
+ <p>午前（択一28問×25点）が <b>450点以上</b>、かつ午前と午後（記述700点：必須300点＋選択2題×200点）の合計が <b>910点以上</b>。午前が450点ちょうどなら、午後は460点必要です。</p>
+ <h3>設定</h3>
+ <div class="row"><label for="sn">新しい問題/日</label><input type="number" id="sn" min="0" max="40" value="${S.set.newPerDay}"><label for="sc">計算/日</label><input type="number" id="sc" min="0" max="20" value="${S.set.calcPerDay}"></div>
+ <p class="muted" style="margin-top:14px">問題と計算はAIが作った類題です。法令・作業規程の数値は最新の規程と公式過去問で確かめてください。学習記録はこのスマホの中（ブラウザの保存場所）に置かれます。機種変更の前は下の「記録を書き出す」で控えを取ってください。</p>
+ <h3>記録の控え</h3><div class="row"><button class="btn" id="exp">記録を書き出す</button><button class="btn" id="imp">控えから戻す</button></div><textarea id="bk" rows="3" style="width:100%;font-size:16px;margin-top:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px" placeholder="書き出した控えがここに出ます。戻すときは控えを貼り付けて「控えから戻す」"></textarea><p class="muted" id="bkmsg"></p>
+ <div class="row" style="margin:10px 0 24px"><button class="btn" id="reset">学習記録を消す</button><span id="rmsg" class="muted"></span></div>`;
+ document.getElementById('go').onclick=()=>{sess={items:buildMenu(),i:0,ok:0,title:'今日のメニュー'};location.hash='#drill';};
+ const sn=document.getElementById('sn'),sc=document.getElementById('sc');
+ sn.onchange=()=>{S.set.newPerDay=Math.max(0,Math.min(40,+sn.value||0));save();};
+ sc.onchange=()=>{S.set.calcPerDay=Math.max(0,Math.min(20,+sc.value||0));save();};
+ const bk=document.getElementById('bk'),bm=document.getElementById('bkmsg');
+ document.getElementById('exp').onclick=()=>{bk.value=JSON.stringify(S);bk.select();if(navigator.clipboard)navigator.clipboard.writeText(bk.value).then(()=>{bm.textContent='コピーしました。メモアプリなどに貼って保管してください。';}).catch(()=>{bm.textContent='上の文字を全部選んでコピーしてください。';});};
+ document.getElementById('imp').onclick=()=>{try{const d=JSON.parse(bk.value);if(!d||!d.q||!d.set)throw 0;S=Object.assign(blank(),d);save();route();}catch(e){bm.textContent='控えの形が正しくありません。書き出した文字をそのまま貼ってください。';}};
+ let armed=false;document.getElementById('reset').onclick=e=>{if(!armed){armed=true;e.target.textContent='本当に消す';document.getElementById('rmsg').textContent='もう一度押すと、すべての記録が消えます。';return;}const set=S.set;S=blank();S.set=set;save();route();};
+}
+
+function drill(){if(sess&&sess.i<sess.items.length){return renderItem();}
+ const opts=[['menu','今日のメニュー'],['due','復習だけ'],['weak','苦手分野'],...FKEYS.map(f=>[f,FIELDS[f]])];
+ V.innerHTML=`<h2>択一演習</h2><p class="muted">本番と同じ5択。間違えた問題は翌日、正解するたびに間隔を広げてまた出ます。</p>
+ <div class="chips">${opts.map(o=>`<button class="chip" data-o="${o[0]}">${o[1]}</button>`).join('')}</div>
+ ${sess&&sess.items.length?`<div class="card"><b>${sess.title}：${sess.items.length}問中 ${sess.ok}問正解</b><p class="muted">${sess.ok/sess.items.length>=0.643?'合格ラインを超えています。':'合格ラインは64%。間違えた問題は明日また出ます。'}</p></div>`:''}
+ <h3>分野ごとの問題数</h3><div class="list">${FKEYS.map(f=>{const all=Q.filter(q=>q.f===f);const done=all.filter(q=>S.q[q.id]).length;const a=fieldAcc(f);return`<div class="item"><div>${FIELDS[f]}<small>${all.length}問中 ${done}問 解いた</small></div><span class="pill ${a.p==null?'':a.p>=0.643?'ok':'ng'}">${a.p==null?'未着手':Math.round(a.p*100)+'%'}</span></div>`;}).join('')}</div>`;
+ V.querySelectorAll('.chip').forEach(b=>b.onclick=()=>startDrill(b.dataset.o));}
+function startDrill(o){const t=today();let items;let title;
+ if(o==='menu'){items=buildMenu();title='今日のメニュー';}
+ else if(o==='due'){items=Q.filter(q=>S.q[q.id]&&S.q[q.id].d<=t).map(q=>({t:'q',id:q.id}));title='復習';}
+ else if(o==='weak'){const w=weakFields().slice(0,2);items=Q.filter(q=>w.includes(q.f)).sort(()=>Math.random()-.5).slice(0,12).map(q=>({t:'q',id:q.id}));title='苦手分野';}
+ else{items=Q.filter(q=>q.f===o).sort(()=>Math.random()-.5).map(q=>({t:'q',id:q.id}));const gk=GKEYS.filter(k=>G[k].f===o);gk.forEach((k,i)=>items.splice(Math.min(items.length,(i+1)*3),0,{t:'g',k}));title=FIELDS[o];}
+ if(!items.length){V.insertAdjacentHTML('afterbegin','<div class="card">今はこの条件の問題がありません。</div>');return;}
+ sess={items,i:0,ok:0,title};renderItem();}
+
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function renderItem(){const it=sess.items[sess.i];let q,head,expl;
+ if(it.t==='q'){const d=Q.find(x=>x.id===it.id);q={text:d.q,a:d.a,w:d.w.slice(0,d.k-1),e:d.e};head=FIELDS[d.f];}
+ else{const g=G[it.k];if(!it.data)it.data=g.g();const uniq=[...new Set(it.data.w.filter(x=>x!==it.data.a))];while(uniq.length<4)uniq.push(it.data.a.replace(/[\d.]+/,m=>fx(+m*(1.03+uniq.length*0.04),(m.split('.')[1]||'').length)));q={text:it.data.q,a:it.data.a,w:uniq.slice(0,4),e:it.data.s};head=`計算｜${g.t}`;}
+ if(!it.order)it.order=shuffle([q.a,...q.w]);
+ const flagged=it.t==='q'&&S.flags[it.id];
+ V.innerHTML=`<div class="qhead"><span>${sess.title}　${sess.i+1} / ${sess.items.length}</span><span>${head}</span></div><div class="prog"><div style="width:${sess.i/sess.items.length*100}%"></div></div>
+ <div class="card"><div class="qtext">${q.text}</div><div class="choices">${it.order.map((c,i)=>`<button class="choice" data-i="${i}"><b class="num">${i+1}</b><span>${c}</span></button>`).join('')}</div><div id="ex"></div></div>
+ <div class="row"><button class="btn" id="quit">中断</button>${it.t==='q'?`<button class="flag" id="flag">${flagged?'気になる印を外す':'この問題、怪しいかも（印を付ける）'}</button>`:''}</div>`;
+ V.querySelectorAll('.choice').forEach(b=>b.onclick=()=>answer(it,q,+b.dataset.i));
+ document.getElementById('quit').onclick=()=>{sess.items=sess.items.slice(0,sess.i);drill();};
+ const fl=document.getElementById('flag');if(fl)fl.onclick=()=>{if(S.flags[it.id])delete S.flags[it.id];else S.flags[it.id]=today();save();fl.textContent=S.flags[it.id]?'気になる印を外す':'この問題、怪しいかも（印を付ける）';};}
+function answer(it,q,i){const ok=it.order[i]===q.a;const bs=V.querySelectorAll('.choice');bs.forEach((b,j)=>{b.disabled=true;if(it.order[j]===q.a)b.classList.add('ok');else if(j===i)b.classList.add('ng');});
+ const t=today();S.days[t]=(S.days[t]||0)+1;
+ if(it.t==='q'){if(!it.done){const r=S.q[it.id]||{b:0,n:0,c:0,d:t};r.n++;if(ok){r.c++;r.b=Math.min(6,r.b+1);}else{r.b=1;}r.d=addDays(ok?INT[r.b]:1);S.q[it.id]=r;}if(!ok&&!it.done){sess.items.push({t:'q',id:it.id,done:true});}}
+ else{const r=S.g[it.k]||{n:0,c:0};r.n++;if(ok)r.c++;S.g[it.k]=r;}
+ if(ok&&!it.done)sess.ok++;save();
+ document.getElementById('ex').innerHTML=`<div class="expl"><div class="res ${ok?'ok':'ng'}">${ok?'正解':'不正解'}</div><div class="sol">${q.e}</div></div><button class="big" id="next">${sess.i+1<sess.items.length?'次へ':'結果を見る'}</button>`;
+ document.getElementById('next').onclick=()=>{sess.i++;if(sess.i<sess.items.length)renderItem();else{header();drill();}};
+ document.getElementById('next').scrollIntoView({block:'nearest'});header();}
+
+function calc(){V.innerHTML=`<h2>計算ドリル</h2><p class="muted">数値が毎回変わるので、何度でも解けます。関数電卓かスマホの電卓を手元に。本番では関数表が配られます。</p>
+ <button class="big" id="rnd">苦手な順に10問</button>
+ <div class="list">${GKEYS.map(k=>{const r=S.g[k];return`<div class="item"><div>${G[k].t}<small>${FIELDS[G[k].f]}</small></div><button class="btn" data-k="${k}">${r&&r.n?`${r.c}/${r.n}`:'解く'}</button></div>`;}).join('')}</div>`;
+ document.getElementById('rnd').onclick=()=>{const ks=GKEYS.slice().sort((a,b)=>{const ra=S.g[a],rb=S.g[b];return (ra&&ra.n?ra.c/ra.n:-1)-(rb&&rb.n?rb.c/rb.n:-1)||Math.random()-.5;}).slice(0,10);sess={items:ks.map(k=>({t:'g',k})),i:0,ok:0,title:'計算ドリル'};location.hash='#drill';};
+ V.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;sess={items:[0,1,2,3,4].map(()=>({t:'g',k})),i:0,ok:0,title:G[k].t};location.hash='#drill';});}
+
+let ecur=null,eshow=false,egroup='all';
+function essay(){const t=today();const groups=['all',...new Set(CARDS.map(c=>c.g))];const pool=CARDS.filter(c=>egroup==='all'||c.g===egroup);
+ const due=pool.filter(c=>S.k[c.id]&&S.k[c.id].d<=t),fresh=pool.filter(c=>!S.k[c.id]);if(!ecur||!pool.includes(ecur))ecur=due[0]||fresh[0]||pool[Math.floor(Math.random()*pool.length)];
+ const r=S.k[ecur.id];
+ V.innerHTML=`<h2>記述カード</h2><p class="muted">午後は必須No.1（300点）と、選択4題から2題（各200点）。問いを見て、答えを頭の中かメモに書いてから開く。</p>
+ <div class="chips">${groups.map(g=>`<button class="chip${g===egroup?' on':''}" data-g="${g}">${g==='all'?'すべて':g}</button>`).join('')}</div>
+ <p class="muted">復習 ${due.length}枚 ・ 未着手 ${fresh.length}枚 ・ 全 ${pool.length}枚</p>
+ <div class="card cardface"><div class="qhead"><span>${ecur.g}</span><span>${r?`前回 ${['','×','△','○'][r.last]||''}`:'初めて'}</span></div><div class="qtext">${ecur.f}</div>${eshow?`<div class="back">${ecur.b}</div>`:''}</div>
+ ${eshow?`<div class="row"><button class="btn" data-s="1">書けなかった</button><button class="btn" data-s="2">一部書けた</button><button class="btn fill" data-s="3">書けた</button></div>`:`<button class="big" id="show">答えを見る</button>`}
+ <h3>選択問題の選び方</h3><p>令和8年の選択は、No.2 基準点・GNSS（測地）、No.3 レーザ測量（三次元点群）、No.4 地図投影・GIS（測図）、No.5 路線・用地・水底など（応用）。写真測量・UAV・レーザ・RTKの実務があるなら、三次元点群と測地を軸に準備し、過去問の午後を見て3題目の予備を決めておくと安心です。年によって分野の組み合わせは変わるので、過去問で確認してください。</p>`;
+ V.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{egroup=b.dataset.g;ecur=null;eshow=false;essay();});
+ const sh=document.getElementById('show');if(sh)sh.onclick=()=>{eshow=true;essay();};
+ V.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const s=+b.dataset.s;const rr=S.k[ecur.id]||{b:0};rr.b=s===3?Math.min(6,rr.b+1):s===2?Math.max(1,rr.b):1;rr.d=addDays(s===1?1:INT[rr.b]);rr.last=s;S.k[ecur.id]=rr;S.days[t]=(S.days[t]||0)+1;save();eshow=false;const i=pool.indexOf(ecur);const nd=pool.filter(c=>c!==ecur&&(!S.k[c.id]||S.k[c.id].d<=t));ecur=nd[0]||pool[(i+1)%pool.length];header();essay();});}
+
+function past(){V.innerHTML=`<h2>公式過去問</h2><p class="muted">国土地理院が公開している問題と解答です。午前は3時間の中で解くので、1年分を通しで、時間を計って解くのがおすすめ。解いたら点数を入れると合否を判定します。</p>
+ ${PAST.map(p=>{const r=S.past[p.y]||{};const am=r.am==null?'':r.am,pm=r.pm==null?'':r.pm;return`<div class="card"><h3 style="margin-top:0">${p.label}</h3>
+ <div class="links">午前：${p.am.map((u,i)=>`<a href="${GSI+u}.pdf">問題${p.am.length>1?i+1:''}</a>`).join('')}<a href="${GSI+p.aa}.pdf">解答</a><br>午後：${p.pm.map((u,i)=>`<a href="${GSI+u}.pdf">問題${p.pm.length>1?i+1:''}</a>`).join('')}<a href="${GSI+p.pa}.pdf">解答例</a></div>
+ <div class="row" style="margin-top:8px"><label for="am${p.y}">午前の正解数</label><input type="number" id="am${p.y}" data-y="${p.y}" data-k="am" min="0" max="28" value="${am}"><span class="muted">/28</span></div>
+ <div class="row" style="margin-top:6px"><label for="pm${p.y}">午後の自己採点</label><input type="number" id="pm${p.y}" data-y="${p.y}" data-k="pm" min="0" max="700" value="${pm}"><span class="muted">/700</span></div>
+ <p class="pass" id="res${p.y}"></p></div>`;}).join('')}
+ <p class="links"><a href="https://www.gsi.go.jp/LAW/SHIKEN/past.html">過去問の一覧（国土地理院）</a><a href="https://www.gsi.go.jp/LAW/R9shiken_00001.html">令和9年の受験案内</a></p>
+ <p class="muted">令和6年以前は科目名が旧名称（多角・GNSS・水準・地形・写真・地図編集）です。法令や規程の改正で、昔の正答が今は違うことがあります。</p>`;
+ PAST.forEach(p=>judge(p.y));
+ V.querySelectorAll('input[data-y]').forEach(inp=>inp.oninput=()=>{const y=inp.dataset.y,k=inp.dataset.k;const r=S.past[y]||{};const max=k==='am'?28:700;r[k]=inp.value===''?null:Math.max(0,Math.min(max,Math.round(+inp.value)));r.at=today();S.past[y]=r;save();judge(y);});}
+function judge(y){const el=document.getElementById('res'+y);if(!el)return;const r=S.past[y]||{};if(r.am==null){el.textContent='';return;}const am=r.am*25;let s=`午前 ${am}点`;let ok=am>=450;if(r.pm!=null){s+=` ＋ 午後 ${r.pm}点 ＝ ${am+r.pm}点`;ok=ok&&am+r.pm>=910;s+=ok?'：合格ライン到達':'：合格ラインまであと'+Math.max(0,450-am,910-am-r.pm)+'点';}else{s+=am>=450?'：午前は合格ライン到達':`：午前の合格ラインまであと${450-am}点（${Math.ceil((450-am)/25)}問）`;}el.textContent=s;el.className='pass '+(ok?'ok':'ng');}
+
+route();
+
+/* ===== オフライン（サービスワーカー） ===== */
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
+}
+</script>
+</body>
+</html>
