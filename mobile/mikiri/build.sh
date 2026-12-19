@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # 麻雀コーチのスマホ版で使う Mikiri（Miai の推論エンジン）を WebAssembly にする。
 # Mikiri の bindings/web/build_wasm.sh を元に、emcc の代わりに em++ でリンクし、出力先を mobile/web/mikiri/ にした物。
+# 行列の掛け算（linear_f32）だけは、速くした mobile/mikiri/linear_wasm_rows.cpp を使う（gemm.cpp の元の物は
+# -DMIKIRI_GEMM で名前を変えて使わない）。答えは元の物とビット単位で同じ。確かめ方: 元の Mikiri の
+# bindings/web/build_wasm.sh で作った物と、この物に同じ牌譜を全員の席で流し、答えの文字列がすべて同じになること。
 #   git clone --branch v2612 https://github.com/nanomena/mikiri vendor/mikiri-src
 #   bash mobile/mikiri/build.sh            （Emscripten の em++ が PATH にあること）
 # (original note) Builds mikiri.wasm (WASM SIMD128) via Emscripten.
@@ -55,7 +58,8 @@ em++ -std=c++17 -O3 -msimd128 -fexceptions -fno-rtti \
   -I"${MIKIRI_ROOT}/src" \
   "${MIKIRI_ROOT}/src/mikiri/core/model.cpp" \
   "${MIKIRI_ROOT}/src/mikiri/core/sha256.cpp" \
-  "${MIKIRI_ROOT}/src/mikiri/core/gemm.cpp" \
+  "${MIKIRI_ROOT}/src/mikiri/core/gemm.cpp" -DMIKIRI_GEMM=linear_f32_upstream \
+  "${HERE}/linear_wasm_rows.cpp" \
   "${MIKIRI_ROOT}/src/mikiri/core/runtime.cpp" \
   "${MIKIRI_ROOT}/src/mikiri/core/c_api.cpp" \
   "${MIKIRI_ROOT}/src/mikiri/riichi/dp_distance.cpp" \
