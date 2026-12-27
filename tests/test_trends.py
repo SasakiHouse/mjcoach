@@ -104,3 +104,11 @@ def test_analyze_per_play_mode():
     assert trends.analyze(games, "top")["decisions"] == 0
     from mjcoach import session_core as core
     assert core.trends_mode("raw") == "raw" and core.trends_mode("all") is None and core.trends_mode("x") is None
+
+
+def test_peeked_reviews_are_not_counted():
+    # 相手の手牌を見ながら打った手（peeked）は数えず、数だけ返す
+    seen = review(["dahai", "reach"], "dahai", "reach", 0.5)
+    seen["peeked"] = True
+    out = trends.analyze([("g1", rec([seen, review(["dahai"], "dahai", "dahai", 0.0)]))])
+    assert out["decisions"] == 1 and out["skipped_peeked"] == 1

@@ -64,7 +64,8 @@ let showDiff = false;      // 中央の箱をクリックした時の点差表�
 let startVisible = true;   // 始める前の表示を出すか（見直し中は隠す）
 const viewer = { rec: null, steps: [], idx: 0, kyoku: 0, reviews: {} };
 const auto = { win: false, nocall: false, tsumogiri: false };   // 便利ボタン
-const prefs = { sfx: localStorage.getItem("mj.sfx") !== "0", fx: localStorage.getItem("mj.fx") !== "0" };
+const prefs = { sfx: localStorage.getItem("mj.sfx") !== "0", fx: localStorage.getItem("mj.fx") !== "0",
+  peek: localStorage.getItem("mj.peek") === "1" };   // peek: 相手の手牌を表にして見る（「手牌」ボタン）
 
 // 画面からの命令（PC 版はサーバーへ WebSocket で、スマホ単体版はページの中のワーカーへ。下の「通信」）
 function send(obj) {
@@ -316,6 +317,7 @@ function localFatal(text, stopped) {
 function onMessage(m) {
   switch (m.t) {
     case "hello":
+      send({ cmd: "peek", on: prefs.peek });   // 見ながら打った手に印を付けるため、今の状態を伝えておく
       if (Array.isArray(m.play_modes)) { playModes = m.play_modes; renderPlayModes(); }
       settings = m.settings; applySettingsToForm(); renderToggles(); restore(m.state); break;
     case "settings":
@@ -505,7 +507,15 @@ function flashBanner(text) {
 // ---------------------------------------------------------------- 卓を描く
 function cur() {
   if (viewing) return viewing.s;
-  return live.discarding && live.snapshot ? withDiscard(live.snapshot, live.discarding) : live.snapshot;
+  let s = live.snapshot;
+  if (s && prefs.peek) s = withPeek(s);
+  return live.discarding && s ? withDiscard(s, live.discarding) : s;
+}
+
+/** 「手牌」ボタンが入っている時: 相手の手牌（snapshot の peek）を表にして描く */
+function withPeek(s) {
+  if (!s.players.some((p) => p.peek && !p.tiles)) return s;
+  return { ...s, players: s.players.map((p) => (p.peek && !p.tiles ? { ...p, tiles: p.peek.tiles, tsumo: p.peek.tsumo } : p)) };
 }
 
 /** 卓の状態 s に、自分が牌 d.pai を切った後の形を重ねる（届くまでの間だけ。届いたら届いた形で描き直す） */
@@ -926,6 +936,7 @@ function tryAuto(p) {
 function renderToggles() {
   $$("#toggles button[data-auto]").forEach((b) => b.classList.toggle("on", !!auto[b.dataset.auto]));
   $("#btn-assist").classList.toggle("on", assistOn());
+  $("#btn-peek").classList.toggle("on", prefs.peek);
 }
 
 // ---------------------------------------------------------------- コーチの欄
@@ -1286,6 +1297,7 @@ function renderTrends(t) {
     }
     box.append(el("p", "muted", "まだ数えられる牌譜がありません。半荘を打つと、自分の判断が Miai とずれやすい場面をここにまとめます。"));
     if (t.skipped_old) box.append(el("p", "muted small", `Mortal の頃の牌譜 ${t.skipped_old} 件は、評価の目盛りが違うので数えていません。`));
+    if (t.skipped_peeked) box.append(el("p", "muted small", `相手の手牌を見ながら打った ${t.skipped_peeked} 手は数えていません。`));
     return;
   }
   box.append(el("p", "", `新しい方から ${t.games} 半荘、自分の判断 ${t.decisions} 回のうち、Miai と同じ手は ${pct(t.same_rate)}。1 回あたりの損は平均 ${ptx(t.avg_loss)} pt です。`));
@@ -1315,6 +1327,7 @@ function renderTrends(t) {
   if (!filtered && used > 1) box.append(el("p", "muted small", "打ち方によって Miai の推奨と pt の目盛りが違います。打ち方ごとに見ると、より正確です。"));
   if (playModes.length) box.append(el("p", "muted small", "打ち方を選べるようになる前の牌譜は「ラス回避」で数えています。"));
   if (t.skipped_old) box.append(el("p", "muted small", `Mortal の頃の牌譜 ${t.skipped_old} 件は、評価の目盛りが違うので数えていません。`));
+  if (t.skipped_peeked) box.append(el("p", "muted small", `相手の手牌を見ながら打った ${t.skipped_peeked} 手は数えていません。`));
 }
 
 function weakCard(c) {
@@ -1473,6 +1486,12 @@ function bind() {
     showDiff = !showDiff; render();
     clearTimeout($("#console")._t);
     if (showDiff) $("#console")._t = setTimeout(() => { showDiff = false; render(); }, 3500);
+  });
+  $("#btn-peek").addEventListener("click", () => {
+    prefs.peek = !prefs.peek;
+    localStorage.setItem("mj.peek", prefs.peek ? "1" : "0");
+    send({ cmd: "peek", on: prefs.peek });
+    sfx("click"); renderToggles(); render();
   });
   $("#btn-assist").addEventListener("click", () => {
     if (!settings) return;
