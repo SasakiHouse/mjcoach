@@ -151,6 +151,10 @@ class Session:
             self.answers.put(msg)
         elif cmd == "continue":
             self.continue_ev.set()
+        elif cmd == "peek":
+            self.peeking = bool(msg.get("on"))
+            if self.peeking:
+                self._peeked_turn = True
         elif cmd == "settings":
             self.settings = settings_mod.update(self.settings, msg.get("patch") or {})
             settings_mod.save(self.settings)
@@ -168,6 +172,7 @@ class Session:
         self.reviews = []
         self._pending_review = None
         self._after_reach = None
+        self._peeked_turn = getattr(self, "peeking", False)
         self.answers = queue.Queue()
         self.thread = threading.Thread(target=self._run, args=(seed,), daemon=True, name="game")
         self.thread.start()
@@ -269,6 +274,7 @@ class Session:
     def human_turn(self, legal: dict, coach_reply: dict) -> dict:
         view = self.game.view
         reaction = None
+        self._peeked_turn = getattr(self, "peeking", False)   # 画面で相手の手牌を見ているか（「手牌」ボタン）
         if self._after_reach is not None:
             # リーチを宣言した時に選んでおいた牌を切る
             queued, self._after_reach = self._after_reach, None
@@ -285,6 +291,7 @@ class Session:
         threshold = play_modes.judge_threshold(float(self.settings["threshold"]), self.play_mode)
         review = core.make_review(legal, coach_reply, reaction, threshold, view,
                                   len(self.game.events), self.names)
+        core.mark_peeked(review, self._peeked_turn or getattr(self, "peeking", False))
         if review is not None:
             self.reviews.append(review)
             self._pending_review = review

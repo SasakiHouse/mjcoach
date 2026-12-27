@@ -64,7 +64,8 @@ let showDiff = false;      // 中央の箱をクリックした時の点差表�
 let startVisible = true;   // 始める前の表示を出すか（見直し中は隠す）
 const viewer = { rec: null, steps: [], idx: 0, kyoku: 0, reviews: {} };
 const auto = { win: false, nocall: false, tsumogiri: false };   // 便利ボタン
-const prefs = { sfx: localStorage.getItem("mj.sfx") !== "0", fx: localStorage.getItem("mj.fx") !== "0" };
+const prefs = { sfx: localStorage.getItem("mj.sfx") !== "0", fx: localStorage.getItem("mj.fx") !== "0",
+  peek: localStorage.getItem("mj.peek") === "1" };   // peek: 相手の手牌を表にして見る（「手牌」ボタン）
 
 // 画面からの命令（PC 版はサーバーへ WebSocket で、スマホ単体版はページの中のワーカーへ。下の「通信」）
 function send(obj) {
@@ -129,6 +130,9 @@ function sfx(name) {
     case "dora": tone(1568, t, 0.25, "sine", 0.09); tone(2093, t + 0.1, 0.35, "sine", 0.07); break;
     case "bad": notes(SFX_NOTES.bad, t); break;
     case "click": tone(880, t, 0.035, "square", 0.035); break;
+    // 和了の演出の音。大きさは鳴きの音（call）と同じくらいにしてある（大きすぎる音は嫌われた。上の SFX_NOTES の所）
+    case "thunder": noise(t, 0.6, 0.1, 160); tone(70, t, 0.4, "sine", 0.1, 45, 0.004); break;
+    case "stamp": tone(110, t, 0.2, "sine", 0.12, 70, 0.003); tone(220, t, 0.06, "triangle", 0.03, null, 0.002); break;
     case "start": tone(392, t, 0.14, "triangle", 0.1); tone(587, t + 0.13, 0.25, "triangle", 0.1); break;
   }
 }
@@ -316,6 +320,7 @@ function localFatal(text, stopped) {
 function onMessage(m) {
   switch (m.t) {
     case "hello":
+      send({ cmd: "peek", on: prefs.peek });   // 見ながら打った手に印を付けるため、今の状態を伝えておく
       if (Array.isArray(m.play_modes)) { playModes = m.play_modes; renderPlayModes(); }
       settings = m.settings; applySettingsToForm(); renderToggles(); restore(m.state); break;
     case "settings":
@@ -482,6 +487,107 @@ function winSeatFx(pos, ron, ms) {
 function clearWinFx() {
   $$(".winseat").forEach((b) => b.classList.remove("go"));
   const box = $("#winfx"); clearTimeout(box._t); box.hidden = true;
+  agariStop();
+}
+
+// ---------------------------------------------------------------- 和了の演出
+// 手の高さ（0 = 満貫未満, 1 = 満貫, 2 = 跳満, 3 = 倍満・三倍満, 4 = 役満・数え役満）で、出す案を選ぶ。
+// 境目を変える時は AGARI_PLAN だけ直す（12-27 に利用者と決めた: 満貫未満 = A、満貫 = B、跳満から = C）。
+// AGARI_MS は、演出のあと結果の窓を出すまでの長さ。安い手は回数が多いので短い（それまでは 2500）。タップで飛ばせる
+const AGARI_PLAN = (tier) => (tier < 1 ? "A" : tier < 2 ? "B" : "C");
+const AGARI_MS = { A: 1500, B: 2100, C: 2700, yakuman: 3400 };
+function agariTier(r) {
+  const lv = (r.detail && r.detail.level) || "";
+  if ((r.detail && r.detail.yakuman) || lv.includes("役満")) return 4;
+  return { 三倍満: 3, 倍満: 3, 跳満: 2, 満貫: 1 }[lv] || 0;
+}
+const agari = { timers: [], parts: [], raf: 0, skip: null };
+function agariAt(ms, f) { agari.timers.push(setTimeout(f, ms)); }
+function agariStop() {
+  agari.timers.forEach(clearTimeout); agari.timers = []; agari.parts = []; agari.skip = null;
+  const box = $("#agari"); if (!box) return;
+  box.hidden = true;
+  $$("#agari > *").forEach((n) => { n.style.cssText = ""; n.classList.remove("in", "out", "go", "tsumo"); });
+  $("#stage").classList.remove("ag-shake");
+}
+function agariShake() { const s = $("#stage"); s.classList.remove("ag-shake"); void s.offsetWidth; s.classList.add("ag-shake"); }
+// 当たり牌の場所（#agari の中の %）。ロン = 放銃した人の河の最後の牌、ツモ = 自分ならツモ牌、相手ならその人の前
+function agariSpot(r, human) {
+  const box = $("#agari").getBoundingClientRect();
+  const ron = r.actor !== r.target;
+  let t = null;
+  if (ron) t = $(`.pseat[data-pos="${relPos(r.target, human)}"] .river .tile:last-child`);
+  else if (r.actor === human) t = $("#myseat .hand .tile.tsumo");
+  const b = (t || $(`.winseat[data-pos="${relPos(r.actor, human)}"]`)).getBoundingClientRect();
+  return [((b.left + b.width / 2 - box.left) / box.width) * 100, ((b.top + b.height / 2 - box.top) / box.height) * 100];
+}
+function agariBolt(x, y) {
+  let px = x + (Math.random() - 0.5) * 20; const pts = [`${px.toFixed(1)},0`];
+  for (let yy = 6; yy < y - 2; yy += Math.max(4, y / 7)) { px += (Math.random() - 0.5) * 12; pts.push(`${px.toFixed(1)},${yy.toFixed(1)}`); }
+  pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  $("#agari .ag-bolt polyline").setAttribute("points", pts.join(" "));
+}
+function agariBurst(n, gold) {
+  const cv = $("#agari .ag-fx"), r = cv.getBoundingClientRect(), k = window.devicePixelRatio || 1;
+  cv.width = r.width * k; cv.height = r.height * k;
+  const cols = gold ? ["#ffe27a", "#f5c542", "#fff6d0", "#d99a1a"] : ["#e23b2e", "#f5c542", "#3ab4ff", "#42d17a", "#ffffff", "#c45aff"];
+  for (let i = 0; i < n; i++) agari.parts.push({ x: r.width / 2, y: r.height * 0.45, vx: (Math.random() - 0.5) * 11, vy: -Math.random() * 11 - 3,
+    s: 4 + Math.random() * 6, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4, c: cols[i % cols.length], life: 110 + Math.random() * 80 });
+  if (!agari.raf) agari.raf = requestAnimationFrame(agariTick);
+}
+function agariTick() {
+  agari.raf = 0;
+  const cv = $("#agari .ag-fx"), cx = cv.getContext("2d"); if (!cx) return;
+  const k = window.devicePixelRatio || 1; cx.setTransform(k, 0, 0, k, 0, 0); cx.clearRect(0, 0, cv.width, cv.height);
+  agari.parts = agari.parts.filter((p) => p.life-- > 0);
+  for (const p of agari.parts) {
+    p.vy += 0.22; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.a += p.va;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a); cx.fillStyle = p.c; cx.globalAlpha = Math.min(1, p.life / 40);
+    cx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); cx.restore();
+  }
+  if (agari.parts.length) agari.raf = requestAnimationFrame(agariTick);
+}
+// 和了の演出を始め、結果の窓を出すまでの長さ（ミリ秒）を返す。onSkip: タップされた時（結果の窓をすぐ出す）
+function playAgari(m, horas, onSkip) {
+  const tier = Math.max(...horas.map(agariTier)), plan = AGARI_PLAN(tier);
+  const r = horas[0], ron = r.actor !== r.target, word = ron ? "ロン" : "ツモ";
+  const box = $("#agari"), q = (s) => $(`#agari ${s}`);
+  agariStop();
+  box.hidden = false;
+  agari.skip = onSkip;
+  if (plan === "A") {
+    const [x, y] = agariSpot(r, m.human);
+    q(".ag-spot").style.setProperty("--sx", x + "%"); q(".ag-spot").style.setProperty("--sy", y + "%"); q(".ag-spot").style.opacity = 1;
+    agariAt(250, () => {
+      agariBolt(x, y); q(".ag-bolt").style.opacity = 1; q(".ag-flash").style.opacity = 0.75; agariShake(); sfx("thunder");
+      horas.forEach((h) => winSeatFx(relPos(h.actor, m.human), h.actor !== h.target, AGARI_MS.A - 250));
+    });
+    agariAt(320, () => { q(".ag-bolt").style.opacity = 0; q(".ag-flash").style.transition = "opacity .45s"; q(".ag-flash").style.opacity = 0; });
+    agariAt(380, () => { agariBolt(x, y); q(".ag-bolt").style.opacity = 1; });
+    agariAt(440, () => { q(".ag-bolt").style.opacity = 0; });
+    return AGARI_MS.A;
+  }
+  // B と C: 帯のカットイン
+  const band = q(".ag-band");
+  $("b", band).textContent = word;
+  $("i", band).textContent = seatLabel(r.actor, m.human, m.names);
+  band.classList.toggle("tsumo", !ron);
+  q(".ag-dim").style.opacity = 0.45;
+  const t0 = plan === "C" && tier >= 4 ? 450 : 120;
+  if (plan === "C" && tier >= 4) q(".ag-gold").style.opacity = 1;
+  agariAt(t0, () => band.classList.add("in"));
+  agariAt(t0 + 1250, () => band.classList.add("out"));
+  if (plan === "C") {
+    agariAt(t0 + 350, () => {
+      q(".ag-flash").style.opacity = 0.8;
+      agariAt(60, () => { q(".ag-flash").style.transition = "opacity .6s"; q(".ag-flash").style.opacity = 0; });   // 入れ子の時は 60 ミリ秒後（t0 を足さない）
+      if (tier >= 2) agariBurst(tier >= 4 ? 260 : 120, false);
+      if (tier >= 3) q(".ag-rays").style.opacity = 1;
+      if (tier >= 4) { q(".ag-rainbow").classList.add("go"); agariShake(); sfx("thunder"); agariBurst(140, true); }
+    });
+  }
+  agariAt(t0 + 1600, () => sfx("stamp"));
+  return plan === "B" ? AGARI_MS.B : tier >= 4 ? AGARI_MS.yakuman : AGARI_MS.C;
 }
 function fxFor(ev, s) {
   if (viewing || !ev) return;
@@ -505,7 +611,15 @@ function flashBanner(text) {
 // ---------------------------------------------------------------- 卓を描く
 function cur() {
   if (viewing) return viewing.s;
-  return live.discarding && live.snapshot ? withDiscard(live.snapshot, live.discarding) : live.snapshot;
+  let s = live.snapshot;
+  if (s && prefs.peek) s = withPeek(s);
+  return live.discarding && s ? withDiscard(s, live.discarding) : s;
+}
+
+/** 「手牌」ボタンが入っている時: 相手の手牌（snapshot の peek）を表にして描く */
+function withPeek(s) {
+  if (!s.players.some((p) => p.peek && !p.tiles)) return s;
+  return { ...s, players: s.players.map((p) => (p.peek && !p.tiles ? { ...p, tiles: p.peek.tiles, tsumo: p.peek.tsumo } : p)) };
 }
 
 /** 卓の状態 s に、自分が牌 d.pai を切った後の形を重ねる（届くまでの間だけ。届いたら届いた形で描き直す） */
@@ -926,6 +1040,7 @@ function tryAuto(p) {
 function renderToggles() {
   $$("#toggles button[data-auto]").forEach((b) => b.classList.toggle("on", !!auto[b.dataset.auto]));
   $("#btn-assist").classList.toggle("on", assistOn());
+  $("#btn-peek").classList.toggle("on", prefs.peek);
 }
 
 // ---------------------------------------------------------------- コーチの欄
@@ -1163,8 +1278,10 @@ function onKyokuEnd(m, immediate) {
   if (horas.length) {
     sfx("win");
     if (fx) {
-      winFx("", "flash", 600);
-      horas.forEach((r) => winSeatFx(relPos(r.actor, m.human), r.actor !== r.target, ms));   // ダブロンなら 2 か所
+      // 手の高さで演出を選ぶ（上の「和了の演出」）。タップしたら、すぐ結果の窓を出す
+      const wait = playAgari(m, horas, () => { clearTimeout(kyokuEndTimer); show(); });
+      kyokuEndTimer = setTimeout(show, wait);
+      return;
     }
   } else {
     sfx("draw");
@@ -1286,6 +1403,7 @@ function renderTrends(t) {
     }
     box.append(el("p", "muted", "まだ数えられる牌譜がありません。半荘を打つと、自分の判断が Miai とずれやすい場面をここにまとめます。"));
     if (t.skipped_old) box.append(el("p", "muted small", `Mortal の頃の牌譜 ${t.skipped_old} 件は、評価の目盛りが違うので数えていません。`));
+    if (t.skipped_peeked) box.append(el("p", "muted small", `相手の手牌を見ながら打った ${t.skipped_peeked} 手は数えていません。`));
     return;
   }
   box.append(el("p", "", `新しい方から ${t.games} 半荘、自分の判断 ${t.decisions} 回のうち、Miai と同じ手は ${pct(t.same_rate)}。1 回あたりの損は平均 ${ptx(t.avg_loss)} pt です。`));
@@ -1315,6 +1433,7 @@ function renderTrends(t) {
   if (!filtered && used > 1) box.append(el("p", "muted small", "打ち方によって Miai の推奨と pt の目盛りが違います。打ち方ごとに見ると、より正確です。"));
   if (playModes.length) box.append(el("p", "muted small", "打ち方を選べるようになる前の牌譜は「ラス回避」で数えています。"));
   if (t.skipped_old) box.append(el("p", "muted small", `Mortal の頃の牌譜 ${t.skipped_old} 件は、評価の目盛りが違うので数えていません。`));
+  if (t.skipped_peeked) box.append(el("p", "muted small", `相手の手牌を見ながら打った ${t.skipped_peeked} 手は数えていません。`));
 }
 
 function weakCard(c) {
@@ -1473,6 +1592,13 @@ function bind() {
     showDiff = !showDiff; render();
     clearTimeout($("#console")._t);
     if (showDiff) $("#console")._t = setTimeout(() => { showDiff = false; render(); }, 3500);
+  });
+  $("#agari").addEventListener("click", () => { const f = agari.skip; if (f) f(); });   // 和了の演出はタップで飛ばす
+  $("#btn-peek").addEventListener("click", () => {
+    prefs.peek = !prefs.peek;
+    localStorage.setItem("mj.peek", prefs.peek ? "1" : "0");
+    send({ cmd: "peek", on: prefs.peek });
+    sfx("click"); renderToggles(); render();
   });
   $("#btn-assist").addEventListener("click", () => {
     if (!settings) return;

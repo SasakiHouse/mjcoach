@@ -95,6 +95,8 @@ class WebSession:
         self.reviews: list[dict] = []
         self._pending_review: dict | None = None
         self._after_reach: dict | None = None
+        self.peeking = False             # 画面で相手の手牌を見ているか（「手牌」ボタン）
+        self._peeked_turn = False        # 今の自分の番のあいだに、一度でも見たか
         # 画面をつなぎ直した時に送り直すもの
         self.state: dict = {"phase": "idle"}
         self.screens = 1
@@ -153,6 +155,8 @@ class WebSession:
             self.answers.put_nowait(msg)
         elif cmd == "continue":
             self.continue_ev.set()
+        elif cmd == "peek":
+            self.set_peek(bool(msg.get("on")))
         elif cmd == "settings":
             self.settings = _no_llm(settings_mod.update(self.settings, msg.get("patch") or {}))
             await _maybe_await(self.store.save_settings(self.settings))
@@ -290,9 +294,15 @@ class WebSession:
             self.state.pop("waiting", None)
 
     # ------------------------------------------------------------ 自分の番
+    def set_peek(self, on: bool) -> None:
+        self.peeking = on
+        if on:
+            self._peeked_turn = True
+
     async def _human_turn(self, legal: dict, coach) -> dict:
         """coach: コーチの答え（dict）か、それを待つ Future（early_prompt の時）。"""
         view = self.game.view
+        self._peeked_turn = self.peeking
         reaction = None
         if self._after_reach is not None:
             queued, self._after_reach = self._after_reach, None
@@ -308,6 +318,7 @@ class WebSession:
         threshold = play_modes.judge_threshold(float(self.settings["threshold"]), self.play_mode)
         review = core.make_review(legal, coach_reply, reaction, threshold, view,
                                   len(self.game.events), self.names)
+        core.mark_peeked(review, self._peeked_turn or self.peeking)
         if review is not None:
             self.reviews.append(review)
             self._pending_review = review

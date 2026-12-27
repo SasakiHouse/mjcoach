@@ -130,7 +130,7 @@ def analyze(records: list[tuple[str, dict]], play_mode: str | None = None) -> di
 
     play_mode: そのモードの牌譜だけ数える（None はすべてのモード）。mode_games はモードごとの牌譜の数（絞る前）。
     """
-    used = skipped = 0
+    used = skipped = peeked = 0
     mode_games = {k: 0 for k in play_modes.KEYS}
     stats = {key: {"n": 0, "same": 0, "loss": 0.0, "bad": 0, "patterns": {}, "worst": []} for key, _ in CATEGORIES}
     for game_id, rec in records:
@@ -145,6 +145,9 @@ def analyze(records: list[tuple[str, dict]], play_mode: str | None = None) -> di
             continue   # 数えるのはここまで（モードごとの数 mode_games は最後まで数える）
         used += 1
         for r in rec.get("coach") or []:
+            if r.get("peeked"):
+                peeked += 1   # 相手の手牌を見ながら打った手は数えない
+                continue
             try:
                 cat = category(r)
                 pat = pattern(r, cat)
@@ -192,7 +195,7 @@ def analyze(records: list[tuple[str, dict]], play_mode: str | None = None) -> di
     weak = sorted((c for c in cats if c["n"] >= MIN_DECISIONS and c["avg_loss"] > 0),
                   key=lambda c: -c["avg_loss"])[:2]
     return {
-        "games": used, "skipped_old": skipped, "decisions": total_n,
+        "games": used, "skipped_old": skipped, "skipped_peeked": peeked, "decisions": total_n,
         "same_rate": round(total_same / total_n, 3) if total_n else None,
         "avg_loss": round(total_loss / total_n, 4) if total_n else None,
         "categories": cats, "weak": [c["key"] for c in weak],

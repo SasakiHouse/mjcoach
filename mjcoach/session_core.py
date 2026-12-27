@@ -21,7 +21,7 @@ from .game import kyoku_name
 from .legal import probe_state, riichi_discards
 from .table import IN_GAME, NONE, TableState, mask_event
 from .tiles import counts34
-from .view import snapshot, waits_of
+from .view import hand_view, snapshot, waits_of
 
 # 相手の手番の前に入れる間（秒）。設定の speed を掛ける（直す入口）
 DELAYS = {"tsumo": 0.12, "dahai": 0.5, "chi": 0.6, "pon": 0.6, "daiminkan": 0.6, "ankan": 0.6, "kakan": 0.6,
@@ -75,7 +75,17 @@ def event_delay(ev: dict, human_seat: int, speed: float) -> float | None:
 
 def snapshot_msg(ev: dict, view: TableState, human_seat: int, names: list[str]) -> dict:
     snap = snapshot(view, human_seat, names)
+    # 相手の手牌は peek に入れておく（画面の「手牌」ボタンが入っている時だけ表に出す。ふだんは描かない）
+    for p in snap["players"]:
+        if p["seat"] != human_seat:
+            p["peek"] = hand_view(view, p["seat"])
     return {"t": "snapshot", "s": snap, "ev": mask_event(ev, human_seat)}
+
+
+def mark_peeked(review: dict | None, peeked: bool) -> None:
+    """相手の手牌を見ながら打った手の採点に印を付ける（傾向では数えない）。"""
+    if review is not None and peeked:
+        review["peeked"] = True
 
 
 def kyoku_end_msg(view: TableState, k, names: list[str], human_seat: int) -> dict:
