@@ -339,3 +339,34 @@ def test_play_mode_flows_to_bots_and_record():
 
     run(main())
     assert settings_mod.merge({"speed": 0.5})["play_mode"] == "standard"
+
+
+def test_peek_marks_reviews_made_while_looking():
+    # 「手牌」ボタン: 入れている間に打った手の採点には peeked の印。snapshot には相手の手が peek で入る
+    from mjcoach import session_core as core_mod
+    orig = core_mod.make_review
+    core_mod.make_review = lambda *a, **k: {"i": 0}   # 練習用のボットは評価値を出さないので、採点の代わり
+
+    async def main():
+        h = Harness()
+        await h.ws.handle({"cmd": "settings", "patch": {"mode": "after"}})   # 採点は対局の後に見せる（途中で出さない）
+        await h.ws.handle({"cmd": "new_game"})
+        n = 0
+        while n < 6:
+            m = await asyncio.wait_for(h.q.get(), 30)
+            if m["t"] == "snapshot" and m["s"]["human"] is not None:
+                others = [p for p in m["s"]["players"] if p["seat"] != m["s"]["human"]]
+                assert all("peek" in p and "tiles" not in p for p in others)
+            if m["t"] == "prompt":
+                await h.ws.handle({"cmd": "peek", "on": n < 3})
+                await h.answer(m)
+                n += 1
+        await asyncio.sleep(0.05)
+        marks = [bool(r.get("peeked")) for r in h.ws.reviews]
+        await h.ws.stop_game()
+        assert marks[:3] == [True] * 3 and not any(marks[4:]), marks
+
+    try:
+        run(main())
+    finally:
+        core_mod.make_review = orig
