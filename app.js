@@ -511,14 +511,38 @@ function agariStop() {
   $("#stage").classList.remove("ag-shake");
 }
 function agariShake() { const s = $("#stage"); s.classList.remove("ag-shake"); void s.offsetWidth; s.classList.add("ag-shake"); }
-// 当たり牌の場所（#agari の中の %）。ロン = 放銃した人の河の最後の牌、ツモ = 自分ならツモ牌、相手ならその人の前
-function agariSpot(r, human) {
-  const box = $("#agari").getBoundingClientRect();
+// 画面（getBoundingClientRect の座標）→ ページの中の座標。スマホを縦に持つと body ごと 90 度回して出す
+// （phone.css の html.phone-portrait）ので、画面の座標は回った後の向きになっている。回す前の向きに戻してから
+// #agari の中の % にする（12-27 版は戻していなかったので、縦に持つと雷とスポットが当たり牌からずれた）
+function screenToPage(x, y) {
+  const t = getComputedStyle(document.body).transform;
+  const v = /^matrix\(([^)]+)\)$/.exec(t || "");
+  if (!v) return [x, y];   // 回していない（横に持った時・PC）
+  const [a, b, c, d, e, f] = v[1].split(",").map(Number), det = a * d - b * c;
+  if (!det) return [x, y];
+  return [(d * (x - e) - c * (y - f)) / det, (-b * (x - e) + a * (y - f)) / det];
+}
+function pageRect(el) {
+  const r = el.getBoundingClientRect();
+  const ps = [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].map(([x, y]) => screenToPage(x, y));
+  const xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]);
+  return { left: Math.min(...xs), top: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+}
+// 当たり牌の場所（#agari の中の %）。ロン = 放銃した人の河の最後の牌（槍槓などで河に無い時は、放銃した人の前）。
+// ツモ = 自分ならツモ牌、相手ならその人のツモ牌の場所
+function agariTarget(r, human) {
   const ron = r.actor !== r.target;
-  let t = null;
-  if (ron) t = $(`.pseat[data-pos="${relPos(r.target, human)}"] .river .tile:last-child`);
-  else if (r.actor === human) t = $("#myseat .hand .tile.tsumo");
-  const b = (t || $(`.winseat[data-pos="${relPos(r.actor, human)}"]`)).getBoundingClientRect();
+  const key = (p) => (p ? tileKey(p) : "");
+  if (ron) {
+    const t = $(`.pseat[data-pos="${relPos(r.target, human)}"] .river .tile:last-child`);
+    if (t && key(t.dataset.pai) === key(r.win_tile)) return t;
+    return $(`.winseat[data-pos="${relPos(r.target, human)}"]`);
+  }
+  const t = r.actor === human ? $("#myseat .hand .tile.tsumo") : $(`.pseat[data-pos="${relPos(r.actor, human)}"] .oppline .tile.tsumo`);
+  return t || $(`.winseat[data-pos="${relPos(r.actor, human)}"]`);
+}
+function agariSpot(r, human) {
+  const box = pageRect($("#agari")), b = pageRect(agariTarget(r, human));
   return [((b.left + b.width / 2 - box.left) / box.width) * 100, ((b.top + b.height / 2 - box.top) / box.height) * 100];
 }
 function agariBolt(x, y) {
@@ -558,10 +582,9 @@ function playAgari(m, horas, onSkip) {
   if (plan === "A") {
     const [x, y] = agariSpot(r, m.human);
     q(".ag-spot").style.setProperty("--sx", x + "%"); q(".ag-spot").style.setProperty("--sy", y + "%"); q(".ag-spot").style.opacity = 1;
-    agariAt(250, () => {
-      agariBolt(x, y); q(".ag-bolt").style.opacity = 1; q(".ag-flash").style.opacity = 0.75; agariShake(); sfx("thunder");
-      horas.forEach((h) => winSeatFx(relPos(h.actor, m.human), h.actor !== h.target, AGARI_MS.A - 250));
-    });
+    agariAt(250, () => horas.forEach((h) => winSeatFx(relPos(h.actor, m.human), h.actor !== h.target, AGARI_MS.A - 250)));
+    if (!ron) return AGARI_MS.A;   // ツモは引いた牌に光を当てるだけ（雷は出さない。利用者の指定、12-28）
+    agariAt(250, () => { agariBolt(x, y); q(".ag-bolt").style.opacity = 1; q(".ag-flash").style.opacity = 0.75; agariShake(); sfx("thunder"); });
     agariAt(320, () => { q(".ag-bolt").style.opacity = 0; q(".ag-flash").style.transition = "opacity .45s"; q(".ag-flash").style.opacity = 0; });
     agariAt(380, () => { agariBolt(x, y); q(".ag-bolt").style.opacity = 1; });
     agariAt(440, () => { q(".ag-bolt").style.opacity = 0; });

@@ -357,7 +357,7 @@ button:disabled { opacity: .45; cursor: default; }
 @keyframes flashSoft { from { opacity: .55; } to { opacity: 0; } }
 
 /* 和了の演出（app.js の「和了の演出」）。#agari の中の層を、案ごとに JS が出し入れする。
-   A（安い手）: 暗くして当たり牌にだけ光（.ag-spot の --sx・--sy）、雷（.ag-bolt）と画面の揺れ。文字は .winseat
+   A（安い手）: 暗くして当たり牌にだけ光（.ag-spot の --sx・--sy）。ロンは雷（.ag-bolt）と画面の揺れも（ツモは光だけ）。文字は .winseat
    B（満貫）: 赤い帯（.ag-band）が斜めに走り、上に「ロン／ツモ」と名前
    C（跳満から）: B に、跳満 = 紙吹雪（canvas）、倍満 = 回る光の筋、役満 = 画面ごと金色と虹 を足す */
 #agari { position: absolute; inset: 0; z-index: 7; pointer-events: auto; overflow: hidden; overflow: clip; cursor: pointer; }
