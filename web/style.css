@@ -366,6 +366,9 @@ button:disabled { opacity: .45; cursor: default; }
 #agari .ag-spot { background: radial-gradient(circle at var(--sx, 50%) var(--sy, 50%), transparent 0 calc(var(--S) * .05), rgba(0, 0, 0, .82) calc(var(--S) * .13));
   transition: opacity .3s; }
 #agari .ag-flash { background: #fff; }
+/* 雷の SVG は大きさを書いておく。書かないと、位置を決めた（inset: 0）だけの svg は viewBox の縦横比（1:1）で
+   幅に合わせた正方形になり、横長の画面では下にはみ出す（雷の先が当たり牌より下に落ちた。12-28 版まで） */
+#agari .ag-bolt { width: 100%; height: 100%; }
 #agari .ag-bolt polyline { fill: none; stroke: #fff8c8; stroke-width: 1.4; stroke-linejoin: bevel; filter: drop-shadow(0 0 1.5px #ffe27a); }
 #agari .ag-gold { background: radial-gradient(circle at 50% 45%, #fff6d0, #f5c542 35%, #a86a00 75%, #3b2200); transition: opacity .6s; }
 #agari .ag-rays { background: repeating-conic-gradient(from 0deg at 50% 45%, rgba(255, 240, 190, .26) 0 8deg, transparent 8deg 22deg);
