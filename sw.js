@@ -12,7 +12,7 @@
 //                        （対局の途中で中身が入れ替わらないように、skipWaiting はしない）。
 //   読み込み（fetch）    FILES にあるファイルは、しまってある物を返す。無ければネットから。
 //                        ? 以下（?seed=N など）は見ないで名前だけで探し、応答の URL は頼まれた URL のままにする。
-const VERSION = "e188ba1a2ffd";
+const VERSION = "680931769ea9";
 const FILES = {
  "app.js": "02be31e0daa0b89e",
  "icon-180.png": "05bf57450334311b",
@@ -20,7 +20,7 @@ const FILES = {
  "icon-512.png": "55bad187c6047f5b",
  "icon-maskable-512.png": "466f2e188021dbea",
  "icon.png": "f88262a9badc422b",
- "index.html": "4e04f2443f871f29",
+ "index.html": "a88b0d2388373471",
  "licenses/AGPL-3.0.txt": "8486a10c4393cee1",
  "licenses/MPL-2.0.txt": "24a05c14fa1e7009",
  "licenses/Miai-MODEL-LICENSE.txt": "b11e4bdff0567412",
@@ -49,7 +49,7 @@ const FILES = {
  "pyodide/pyodide.asm.wasm": "e14d49ceca9b4a0e",
  "pyodide/pyodide.esm.js": "1bb8cc14f9405aaa",
  "pyodide/python_stdlib.zip": "2bd3394a145bfbbe",
- "style.css": "7c1abee622c7db7b",
+ "style.css": "9006c2abff3d2f50",
  "tiles/Chun.svg": "6f4a1390d3cd9586",
  "tiles/Haku.svg": "54539e97df69cda5",
  "tiles/Hatsu.svg": "bffb3020921665f4",
